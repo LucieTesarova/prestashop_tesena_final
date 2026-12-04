@@ -8,7 +8,8 @@
       "Bash(git merge *)",
       "Bash(git rebase *)",
       "Bash(git reset --hard *)",
-      "Bash(gh *)"
+      "Bash(gh *)",
+       "Read(./.env)", "Read(./.env.*)"
     ],
     "disableBypassPermissionsMode": "disable"
   }
