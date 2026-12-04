@@ -1,2 +1,106 @@
 # prestashop_tesena_final
 Final project of Tesena course to prepare automation tests for PrestaShop web.
+
+E2E (UI) and API tests for the PrestaShop test instance <https://prestashop.tesena.com/>,
+written in Cypress + TypeScript. The source of truth for all decisions is
+[docs/test-automation-strategy.md](docs/test-automation-strategy.md).
+
+## Requirements
+- Node.js 24 LTS (`engines`: `>=24 <27`)
+- Google Chrome (tests run in Chrome)
+
+## Setup
+```bash
+npm ci                # also downloads the Cypress binary (postinstall)
+cp .env.example .env  # then fill in the values locally, never commit .env
+```
+
+npm 11 runs dependency install scripts only when they are approved in `allowScripts` in `package.json`.
+Only `cypress` is approved, pinned to its exact version. After upgrading Cypress, approve the new version
+with `npm install-scripts approve cypress` (part of the dependency update pull request); otherwise
+`npm ci` warns that the script was skipped and the Cypress binary is not downloaded.
+
+`overrides` in `package.json` forces `glob` 14.0.7 for the Allure CLI (`allure` requires `glob ^13`, which has
+moderate vulnerabilities GHSA-qxr8-q827-836c and, via `minimatch`, GHSA-g3hv-75wg-m249 / GHSA-c859-jr93-m5j4).
+Remove the override once `allure` depends on a patched `glob` (check during the monthly dependency update);
+after any change, verify that `npm run report` still generates the report.
+
+`.env` (local) or GitHub Secrets (CI) provide:
+
+| Variable | Meaning |
+|---|---|
+| `CYPRESS_API_KEY` | read-only key for the PrestaShop Webservice API |
+| `CYPRESS_CUSTOMER_EMAIL` | dedicated customer account (no test modifies it) |
+| `CYPRESS_CUSTOMER_PASSWORD` | password of the dedicated customer account |
+
+Secrets are stored only in Cypress `env` (without the `CYPRESS_` prefix) and are read in tests with
+`cy.env(['API_KEY'], { log: false })`. Public values (`apiUrl`, `language`, grep tags) are in `expose`
+and are read with `Cypress.expose('apiUrl')`. Never put a secret into `expose`.
+
+## Scripts
+| Script | What it does |
+|---|---|
+| `npm run lint` | ESLint (TypeScript, Cypress and Mocha rules) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run test:smoke` | tests tagged `@smoke`, without `@quarantine` |
+| `npm run test:regression` | tests tagged `@regression`, without `@quarantine` |
+| `npm run report` | generates Allure Report 3 from `allure-results/` into `allure-report/` |
+| `npm run report:open` | opens the generated report |
+
+Retries: 0 locally, 1 in CI (`CI` environment variable). Videos are recorded only in CI and are kept only for specs with a failure.
+
+## Tags
+| Tag | Meaning |
+|---|---|
+| `@smoke` | the most important checks; every smoke test is also `@regression` |
+| `@regression` | nightly regression and release verification |
+| `@e2e` | long end-to-end flow (e.g. whole purchase); always also `@regression` |
+| `@quarantine` | unstable test; excluded from all other suites |
+
+## Project structure
+```
+cypress/
+  e2e/api, e2e/ui   spec files *.cy.ts (steps, assertions, tags)
+  pages/            page objects and components (locators + actions, no assertions)
+  steps/            repeated steps without assertions; introduced only when repeated in >= 3 tests
+  fixtures/         TypeScript functions preparing the initial state (not Cypress JSON fixtures)
+  data/             JSON datasets
+  clients/          API clients (endpoints, authentication, data format)
+  utils/            general helpers (e.g. run-summary.ts for the after:spec hook)
+  support/e2e.ts    plugin registration (@cypress/grep, Allure) and global setup
+cypress.config.ts   Cypress settings, expose values, hooks (before:run, after:spec)
+allurerc.mjs        Allure Report 3 settings
+eslint.config.mjs   lint rules
+```
+Generated and not committed: `node_modules/`, `allure-results/`, `allure-report/`, `.allure/`,
+`run-summary.json`, `cypress/screenshots/`, `cypress/videos/`, `.env`.
+
+## Team rules (summary)
+Full rules are in the strategy document (framework structure, parts 4 and 5).
+- A test verifies one behaviour; a long flow is allowed only as `@e2e`.
+- Assertions only in tests, never in page objects, fixtures, steps or utils. Every test asserts a concrete value.
+- Page objects use a fluent API: an action returns `this` or the next page object.
+- Tests do not write selectors directly and are independent of each other and of the UI language.
+- Naming: `XxxPage`, `XxxComponent`, files in kebab-case (`product-detail.page.ts`), specs `*.cy.ts`, fixtures end with `Fixture`.
+- Selector priority: `data-testid` → stable `id` / `name` / `data-*` → role with name → temporary semantic CSS class inside a container with `id`.
+  Forbidden: XPath, selection by order, generated CSS classes, texts in the app language, language-dependent URLs.
+- Forbidden in code (enforced by ESLint): `cy.wait(<number>)`, `{ force: true }`, async/await in tests, `.only`, `.skip`.
+
+## Selectors without a stable locator (for developers)
+Elements that use a temporary CSS selector and need a `data-testid`:
+
+| Page / component | Element | Temporary selector |
+|---|---|---|
+| – | – | – |
+
+## Risk area coverage
+| # | Risk area | Automated scenario | Suite |
+|---|---|---|---|
+| 1 | Purchase process | – | – |
+| 2 | Price, discounts and currency | – | – |
+| 3 | Login and registration | – | – |
+| 4 | Search and catalogue | – | – |
+| 5 | Product detail and variants | – | – |
+
+## Release summary template (for the release manager)
+TODO: to be added together with the release workflow.

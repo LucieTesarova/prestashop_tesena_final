@@ -185,7 +185,7 @@ Support
 - `cypress/support/e2e.ts` registruje pluginy (`@cypress/grep`, Allure integrace pro Cypress) a globální nastavení. Neobsahuje testy ani page objekty.
 
 Cypress Config
-- nastavení Cypressu (timeouty, retry, prohlížeč, `specPattern: 'cypress/e2e/**/*.cy.ts'`, `supportFile: 'cypress/support/e2e.ts'`) a hodnoty prostředí (`baseUrl`, `env.apiUrl`, `env.language`) jsou v `cypress.config.ts` v kořeni
+- nastavení Cypressu (timeouty, retry, prohlížeč, `specPattern: 'cypress/e2e/**/*.cy.ts'`, `supportFile: 'cypress/support/e2e.ts'`) a hodnoty prostředí (`baseUrl`, `expose.apiUrl`, `expose.language`) jsou v `cypress.config.ts` v kořeni. Veřejné hodnoty jsou v `expose` (čtou se přes `Cypress.expose(...)`), citlivé hodnoty (API klíč, přihlašovací údaje) jen v `env` (čtou se přes `cy.env([...], { log: false })`)
 
 allurerc.mjs
 - konfigurace Allure Report 3 (`output: './allure-report'`, `historyPath: './.allure/history.jsonl'`)
@@ -264,13 +264,13 @@ Před spuštěním testů se bude využívat Fixtures a připravená data, kde t
 
 K dispozici pouze 1 prostředí - testovací instance https://prestashop.tesena.com/
 
-V souboru `cypress.config.ts` bude baseUrl, env (apiUrl, language), timeouty a retry:
+V souboru `cypress.config.ts` bude baseUrl, expose (apiUrl, language), timeouty a retry:
   - baseUrl: 'https://prestashop.tesena.com'
-  - env.apiUrl: 'https://prestashop.tesena.com/api'
-  - env.language: 'en' (výchozí jazyk testů)
+  - expose.apiUrl: 'https://prestashop.tesena.com/api'
+  - expose.language: 'en' (výchozí jazyk testů)
   - defaultCommandTimeout: 10000
   - pageLoadTimeout: 30000
-  - retries: { runMode: 1, openMode: 0 }
+  - retries: { runMode: 1 v CI / 0 lokálně, openMode: 0 }
   - screenshotOnRunFailure: true
   - video: zapnuto jen v CI, videa specu bez selhání se po běhu mažou
   - prohlížeč: Chrome
@@ -357,7 +357,7 @@ Prvek bez stabilního lokátoru se zapíše do seznamu v README pro předání v
 ## Návrh CI/CD zapojení automatizovaných testů
 
 ### Část 1: Testovací sady
-Testy jsou součástí CI/CD procesu a běží oproti aplikaci nasazené na testovacím prostředí `https://prestashop.tesena.com/`. Sady se v Cypressu vybírají tagy (`@cypress/grep`, např. `cypress run --env grepTags=@smoke`). Používané tagy: `@smoke`, `@regression`, `@e2e`, `@quarantine`; test může mít víc tagů. Každý smoke test je zároveň `@regression`, takže noční regrese pokrývá i smoke scénáře. Tag `@e2e` označuje dlouhé průchody (např. celý nákup); není samostatná sada, tyto testy jsou zároveň označeny `@regression`. Testy s `@quarantine` se z ostatních sad vylučují.
+Testy jsou součástí CI/CD procesu a běží oproti aplikaci nasazené na testovacím prostředí `https://prestashop.tesena.com/`. Sady se v Cypressu vybírají tagy (`@cypress/grep`, např. `cypress run --expose grepTags=@smoke`). Používané tagy: `@smoke`, `@regression`, `@e2e`, `@quarantine`; test může mít víc tagů. Každý smoke test je zároveň `@regression`, takže noční regrese pokrývá i smoke scénáře. Tag `@e2e` označuje dlouhé průchody (např. celý nákup); není samostatná sada, tyto testy jsou zároveň označeny `@regression`. Testy s `@quarantine` se z ostatních sad vylučují.
 
 | Testovací sada | Kdy běží | Pipeline | Blokuje? | Artefakty | Poznámka |
 |---|---|---|---|---|---|
@@ -380,7 +380,7 @@ Repozitář obsahuje soubor `eslint.config.mjs` s pravidly pro TypeScript a Cypr
 - zákaz vynucených akcí, `{ force: true }` (`cypress/no-force`)
 - zákaz async/await v testech (`cypress/no-async-tests`)
 - zákaz zaměřených testů, `.only` (`mocha/no-exclusive-tests`)
-- zákaz přeskočených testů, `.skip` (`mocha/no-skipped-tests`); nestabilní test se místo toho označí `@quarantine`
+- zákaz přeskočených testů, `.skip`, `xit`, `this.skip()` (`mocha/no-pending-tests`); nestabilní test se místo toho označí `@quarantine`
 
 Po úspěšných statických kontrolách se při každém pull requestu spustí smoke sada. Důvod: změna page objectu, fixture nebo selektoru projde lintem i kontrolou typů, ale může rozbít test; bez spuštění by se to zjistilo až po nasazení nebo v noční regresi.
 
@@ -404,7 +404,7 @@ E-mail i heslo nově registrovaných zákazníků (`newCustomerFixture`) se gene
 Název běhu obsahuje sadu, prostředí a verzi testované aplikace, pokud je známa. Při automatickém spuštění ji předá deployment pipeline, při ručním spuštění ji zadá QA jako nepovinný vstup (jinak „neznámá“). Verzi aplikace zatím z instance zjistit nelze.
 
 ### Část 3: Práce s flaky testy
-- **Retry:** v Cypressu je nastaveno `retries: { runMode: 1, openMode: 0 }`. V pipelině se test při pádu spustí ještě jednou. Pokud při druhém pokusu projde, je flaky. Cypress sám testy jako flaky neoznačuje, proto je označí skript v `after:spec` hooku (`cypress.config.ts`), který z výsledků vybere testy, které prošly s více než jedním pokusem, vypíše je do souhrnu běhu (job summary v GitHub Actions) a uloží souhrn všech testů (název, výsledek, počet pokusů, příznak flaky, doba) do `run-summary.json` v kořeni projektu, nahrávaného jako artefakt. Z posledních 20 souhrnů nočních běhů se počítá poměr flaky testů a kritérium karantény. Allure Report s historií navíc u testů zobrazuje označení flaky a retried.
+- **Retry:** v Cypressu je nastaveno `retries: { runMode: 1 v CI / 0 lokálně, openMode: 0 }`. V pipelině se test při pádu spustí ještě jednou. Pokud při druhém pokusu projde, je flaky. Cypress sám testy jako flaky neoznačuje, proto je označí skript v `after:spec` hooku (`cypress.config.ts`), který z výsledků vybere testy, které prošly s více než jedním pokusem, vypíše je do souhrnu běhu (job summary v GitHub Actions) a uloží souhrn všech testů (název, výsledek, počet pokusů, příznak flaky, doba) do `run-summary.json` v kořeni projektu, nahrávaného jako artefakt. Z posledních 20 souhrnů nočních běhů se počítá poměr flaky testů a kritérium karantény. Allure Report s historií navíc u testů zobrazuje označení flaky a retried.
 - **Kdo analyzuje:** příčinu flaky testu analyzuje QA Automation Lead do 2 pracovních dnů od nalezení.
 - **Karanténa:** test se přesune do karantény pomocí tagu `@quarantine`, pokud byl za posledních 10 běhů sady, označen jako flaky alespoň 2×. U smoke testu se nejdřív opraví příčina, aby nezmizelo pokrytí kritického scénáře. Z běžných sad se vylučuje inverzním tagem, v karanténě běží v samostatném nezablokujícím jobu v noční regresi.
 - **Návrat zpět:** po opravě příčiny a 10 úspěšných bězích za sebou bez retry.

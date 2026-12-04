@@ -32,7 +32,7 @@ cypress/
   clients/            API klienti (endpointy, autentizace, formát dat)
   utils/              obecné pomocné funkce
   support/e2e.ts      registrace pluginů (@cypress/grep, Allure) a globální nastavení
-cypress.config.ts     baseUrl, env.apiUrl, env.language ('en'), viewport 1280x800, timeouty, retries,
+cypress.config.ts     baseUrl, expose.apiUrl, expose.language ('en'), viewport 1280x800, timeouty, retries,
                       specPattern 'cypress/e2e/**/*.cy.ts', supportFile 'cypress/support/e2e.ts'
 allurerc.mjs          output './allure-report', historyPath './.allure/history.jsonl'
 .github/workflows/    pr-checks.yml, smoke.yml, nightly.yml, release.yml
@@ -77,7 +77,10 @@ Nestabilní test se označí `@quarantine`, neodstraňuje se ani nepřeskakuje.
   V CI jsou v GitHub Secrets a ve workflow se předávají jako proměnné s prefixem `CYPRESS_`.
   V repozitáři je jen `.env.example` bez hodnot.
 - Proměnné: `CYPRESS_API_KEY`, `CYPRESS_CUSTOMER_EMAIL`, `CYPRESS_CUSTOMER_PASSWORD`; v CI navíc `TEAMS_WEBHOOK_URL`.
-  Čtou se přes `Cypress.env(...)`.
+  V Cypressu 16 jsou jen v `env` (bez prefixu: `API_KEY`, `CUSTOMER_EMAIL`, `CUSTOMER_PASSWORD`) a čtou se
+  přes `cy.env([...], { log: false })`. Synchronní `Cypress.env()` v Cypressu 16 neexistuje.
+- Veřejné hodnoty (`apiUrl`, `language`, tagy pro grep) jsou v `expose`, čtou se přes `Cypress.expose(...)`,
+  v CLI `--expose`. Citlivé hodnoty do `expose` nikdy nedávej.
 - Nikdy nečti, nevypisuj ani necommituj hodnoty z `.env`. Ve workflow používej jen `${{ secrets.NAZEV }}`.
 - Hesla a klíče nepatří do artefaktů; příkazy s citlivými hodnotami používají `{ log: false }`.
   Ověř, že se tyto hodnoty neobjevují v krocích Allure reportu.
