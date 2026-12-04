@@ -80,6 +80,10 @@ Full rules are in the strategy document (framework structure, parts 4 and 5).
 - A test verifies one behaviour; a long flow is allowed only as `@e2e`.
 - Assertions only in tests, never in page objects, fixtures, steps or utils. Every test asserts a concrete value.
 - Page objects use a fluent API: an action returns `this` or the next page object.
+- Selectors are `private readonly` strings set in the page object's constructor and used as `cy.get(this.selector)`;
+  no `cy.get` in the constructor and no element wrapper (e.g. `customElement`). Child components are created in the constructor.
+  `cy.intercept` aliases belong in the constructor only for pages that call an API. Reference: `cypress/pages/login.page.ts`.
+- No explicit return types on page object methods and fixture functions (TypeScript infers them); parameter types are required.
 - Tests do not write selectors directly and are independent of each other and of the UI language.
 - Naming: `XxxPage`, `XxxComponent`, files in kebab-case (`product-detail.page.ts`), specs `*.cy.ts`, fixtures end with `Fixture`.
 - Selector priority: `data-testid` → stable `id` / `name` / `data-*` → role with name → temporary semantic CSS class inside a container with `id`.
@@ -91,14 +95,16 @@ Elements that use a temporary CSS selector and need a `data-testid`:
 
 | Page / component | Element | Temporary selector |
 |---|---|---|
-| – | – | – |
+| HeaderComponent | "Sign in" link | `#_desktop_user_info .user-info a` |
+| LoginPage | "Forgot your password?" link (not used yet) | `.forgot-password a` |
+| all pages | page heading (not used yet) | `#main .page-header h1` |
 
 ## Risk area coverage
 | # | Risk area | Automated scenario | Suite |
 |---|---|---|---|
 | 1 | Purchase process | – | – |
 | 2 | Price, discounts and currency | – | – |
-| 3 | Login and registration | – | – |
+| 3 | Login and registration | registered customer signs in (`login.cy.ts`); new customer registers with a unique e-mail (`registration.cy.ts`) | `@smoke` + `@regression`; `@regression` |
 | 4 | Search and catalogue | – | – |
 | 5 | Product detail and variants | – | – |
 

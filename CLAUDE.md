@@ -47,6 +47,12 @@ Generované a necommitované: `node_modules/`, `allure-results/`, `allure-report
   Každý test má assert na konkrétní hodnotu; samotná viditelnost prvku nebo status 200 nestačí.
 - Page objekty používají Fluent API: akční metoda vrací `this`, když uživatel zůstává na stejné stránce,
   a `new JinýPageObject()`, když akce vede na jinou stránku. Čtecí metody vracejí hodnotu nebo prvek.
+- Selektory jsou v konstruktoru jako `private readonly` řetězce (`this.emailInput = '#login-form #field-email'`),
+  metody volají `cy.get(this.emailInput)`. Žádné `cy.get` v konstruktoru, žádný uložený výsledek `cy.get`,
+  žádný wrapper typu `customElement`. Komponenty (`header`, `customerForm`) se vytvářejí v konstruktoru.
+  `cy.intercept` s aliasem do konstruktoru jen u stránek, které volají API. Vzor: `cypress/pages/login.page.ts`.
+- Metody page objektů a funkce fixtures nemají ručně psaný návratový typ (TypeScript ho odvodí);
+  typy parametrů jsou povinné (`strict`).
 - Test nepíše selektory přímo. Testy jsou nezávislé a musí projít samostatně i paralelně.
 - Hodnoty počítané serverem (cena, sleva, kurz, sklad) čti z API; pevné hodnoty jen z ručně ověřených dat v `data/`.
 - Pojmenování: `XxxPage`, `XxxComponent`; soubory malými písmeny s pomlčkou (`product-detail.page.ts`),

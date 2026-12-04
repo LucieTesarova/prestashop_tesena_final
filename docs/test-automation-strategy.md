@@ -164,6 +164,9 @@ Pages
 - složka obsahující page objekty rozdělené dle názvu jednotlivých stránek (např. Home page) a komponent stránek (např. Záhlaví)
 - jednotlivé page objekty obsahují lokátory prvků stránek a funkce pro práci s nimi (kliknutí, vyplnění pole atd.), čekání na načtení stránky. Akční metody vracejí `this` (uživatel zůstává na stejné stránce) nebo nový page objekt (akce vede na jinou stránku).
 - neobsahuje asserty, testovací data, rozhodnutí, jaký byznys scénář je důležitý
+- selektory jsou definované v konstruktoru jako `private readonly` řetězce (např. `this.emailInput = '#login-form #field-email'`) a metody je používají přes `cy.get(this.emailInput)`. V konstruktoru se prvky nehledají: `cy.get` v konstruktoru ani uložený výsledek `cy.get` se nepoužívá, protože by se příkaz zařadil do fronty před otevřením stránky a po načtení stránky by ukazoval na neexistující prvek. Nepoužívá se ani obalová funkce typu `customElement(...)`.
+- komponenty stránky (např. `header`, `customerForm`) se vytvářejí také v konstruktoru jako `readonly` pole
+- `cy.intercept` s aliasem patří do konstruktoru jen u stránek, které volají API (XHR/fetch) a test na ně potřebuje čekat; stránky s klasickým odesláním formuláře ho nemají
 
 Steps
 - složka obsahující soubory pro opakované kroky, které nic neověřují
@@ -218,6 +221,8 @@ README
 
 - RegistrationPage: getTitle(), register(customer), clickSave()
 
+- IdentityPage: open(), customerForm (stránka „Osobní údaje“ přihlášeného zákazníka; slouží k ověření přihlášení a registrace přes čtecí metody CustomerFormComponent)
+
 - HomePage: open(), getTitle(), getProductTitles(), clickProduct(productTitle)
 
 - SearchResultsPage: getTitle(), getProductTitles(), getNumberOfResults(), clickProduct(productTitle)
@@ -253,7 +258,7 @@ loggedInCustomerFixture, newCustomerFixture, productInCartFixture, checkoutReady
 |---|---|---|---|
 | 1. Nákupní proces | ShoppingCartPage, PersonalInformationPage, AddressPage, ShippingMethodPage, PaymentPage | checkout-data.json | checkoutReadyFixture |
 | 2. Cena, slevy a měna | ProductDetailPage, ShoppingCartPage, HeaderComponent | currency-data.json, discount-data.json | configuredEnvironmentFixture |
-| 3. Přihlášení a registrace | LoginPage, RegistrationPage | user-data.json | loggedInCustomerFixture |
+| 3. Přihlášení a registrace | LoginPage, RegistrationPage, IdentityPage, HeaderComponent, CustomerFormComponent | user-data.json | newCustomerFixture, loggedInCustomerFixture, configuredEnvironmentFixture |
 | 4. Vyhledávání a katalog | HomePage, SearchResultsPage, HeaderComponent | product-data.json | – |
 | 5. Detail produktu a varianty | ProductDetailPage, ShoppingCartPage | product-detail-data.json | productInCartFixture |
 
@@ -306,6 +311,9 @@ Povinný obsah souboru .gitignore:
 - Používáme camel case formát, první písmeno je malé (např. addProductToCart())
 ##### Pojmenování fixtures
 - Používáme camel case formát, první písmeno je malé (např. loggedInCustomerFixture)
+##### Typy v TypeScriptu
+- Metody page objektů a komponent ani funkce fixtures nemají ručně psaný návratový typ (`typeEmail(email: string) {`, ne `typeEmail(email: string): this {`). TypeScript ho odvodí sám (`this`, nový page objekt, `Cypress.Chainable<...>`).
+- Typy parametrů jsou povinné (`strict` v `tsconfig.json`), např. `email: string`, `customer: Customer`.
 #### Selektory
 V projektu chceme používat, co nejvíce stabilní lokátory
 Pořadí priorit:
