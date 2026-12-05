@@ -1,0 +1,7 @@
+{
+  "newCustomer": {
+    "firstName": "Test",
+    "lastName": "Automation",
+    "emailDomain": "example.com"
+  }
+}
