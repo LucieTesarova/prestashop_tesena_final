@@ -1,0 +1,120 @@
+# Smoke suite against the test instance. Started manually by QA (workflow_dispatch);
+# later it will be called by the deployment pipeline after every deployment.
+# Artefacts: Allure report and run-summary.json always, screenshots and videos only on failure (30 days).
+# On failure a message goes to Teams; the step is skipped when the TEAMS_WEBHOOK_URL secret is not set.
+name: Smoke
+run-name: Smoke | prestashop.tesena.com | ${{ inputs.app_version || 'unknown' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: Version of the tested application (optional, empty = unknown)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# Two runs never hit the shared test instance at the same time; a new run waits for the previous one.
+concurrency:
+  group: smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CYPRESS_API_KEY: ${{ secrets.API_KEY }}
+      CYPRESS_CUSTOMER_EMAIL: ${{ secrets.CUSTOMER_EMAIL }}
+      CYPRESS_CUSTOMER_PASSWORD: ${{ secrets.CUSTOMER_PASSWORD }}
+      # Secrets cannot be used in `if`, so the webhook URL is available as env for the Teams step condition.
+      TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
+      TEST_SUITE: smoke
+      TEST_ENVIRONMENT: prestashop.tesena.com
+      APP_VERSION: ${{ inputs.app_version || 'unknown' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run smoke tests
+        run: npm run test:smoke
+
+      - name: Generate Allure report
+        if: always() && hashFiles('allure-results/**') != ''
+        run: npm run report
+
+      - name: Upload report and run summary
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-report
+          path: |
+            allure-report/
+            run-summary.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload screenshots and videos
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-screenshots-videos
+          path: |
+            cypress/screenshots/
+            cypress/videos/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # Payload for a Teams "Workflows" webhook (Adaptive Card). Counts come from run-summary.json;
+      # when it is missing (e.g. the run crashed before any test), they are reported as n/a.
+      - name: Notify Teams
+        if: failure() && env.TEAMS_WEBHOOK_URL != ''
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -f run-summary.json ]; then
+            failed=$(jq '[.[] | select(.state == "failed")] | length' run-summary.json)
+            flaky=$(jq '[.[] | select(.flaky)] | length' run-summary.json)
+          else
+            failed="n/a"
+            flaky="n/a"
+          fi
+          payload=$(jq -n \
+            --arg suite "$TEST_SUITE" \
+            --arg environment "$TEST_ENVIRONMENT" \
+            --arg version "$APP_VERSION" \
+            --arg failed "$failed" \
+            --arg flaky "$flaky" \
+            --arg url "$RUN_URL" \
+            '{
+              type: "message",
+              attachments: [{
+                contentType: "application/vnd.microsoft.card.adaptive",
+                content: {
+                  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                  type: "AdaptiveCard",
+                  version: "1.4",
+                  body: [
+                    {type: "TextBlock", text: ("Test run failed: " + $suite), weight: "Bolder", size: "Medium", color: "Attention", wrap: true},
+                    {type: "FactSet", facts: [
+                      {title: "Suite", value: $suite},
+                      {title: "Environment", value: $environment},
+                      {title: "App version", value: $version},
+                      {title: "Failed tests", value: $failed},
+                      {title: "Flaky tests", value: $flaky}
+                    ]}
+                  ],
+                  actions: [{type: "Action.OpenUrl", title: "Open run", url: $url}]
+                }
+              }]
+            }')
+          curl --fail-with-body -sS -X POST -H 'Content-Type: application/json' --data "$payload" "$TEAMS_WEBHOOK_URL"
