@@ -344,7 +344,7 @@ Prvek bez stabilního lokátoru se zapíše do seznamu v README pro předání v
 - Selhání analyzuje QA do 1 pracovního dne a určí kategorii příčiny: `app` (chyba aplikace), `test` (chyba nebo nestabilita testu), `data` (změna nebo nedostupnost testovacích dat), `env` (nedostupnost nebo chyba prostředí: instance, síť, CI). Zatřídění se zapíše do GitHub Issues testovacího repozitáře: každé analyzované selhání má issue se štítkem kategorie (`cause:app`, `cause:test`, `cause:data`, `cause:env`) a odkazem na běh; opakované selhání stejné příčiny se přidá jako komentář k existujícímu issue. U potvrzené chyby aplikace je issue zároveň bug report se štítkem `bug`.
 - Pokud test opakovaně padá bez jasné produktové chyby, tak ho izoluje od ostatních testů a opraví.
 - Autor testu odpovídá za jeho údržbu; každou změnu schvaluje alespoň jedna další osoba (code review).
-- Hlavní větev testovacího repozitáře je chráněná: merge jen přes pull request s úspěšnými kontrolami (lint, typy, smoke) a jedním schválením. Závislosti se aktualizují 1× měsíčně jako samostatný pull request ověřený smoke během.
+- Do hlavní větve testovacího repozitáře se merguje jen přes pull request s úspěšnými kontrolami (lint, typy, smoke) a jedním schválením. Repozitář je soukromý na bezplatném účtu GitHub, kde ochranu větve (ruleset) nelze vynutit, proto se pravidlo zatím dodržuje ručně: merge až po úspěšných kontrolách `static-checks` a `smoke` a schválení. Po přechodu na placený plán se nastaví ruleset s těmito povinnými kontrolami a jedním schválením. Závislosti se aktualizují 1× měsíčně jako samostatný pull request ověřený smoke během.
 
 #### Propojení s test management systémem
 - Automatizované testy zatím nejsou napojeny na žádný test management nástroj.

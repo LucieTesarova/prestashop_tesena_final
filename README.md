@@ -27,11 +27,14 @@ after any change, verify that `npm run report` still generates the report.
 
 `.env` (local) or GitHub Secrets (CI) provide:
 
-| Variable | Meaning |
-|---|---|
-| `CYPRESS_API_KEY` | read-only key for the PrestaShop Webservice API |
-| `CYPRESS_CUSTOMER_EMAIL` | dedicated customer account (no test modifies it) |
-| `CYPRESS_CUSTOMER_PASSWORD` | password of the dedicated customer account |
+| Variable | GitHub Secret | Meaning |
+|---|---|---|
+| `CYPRESS_API_KEY` | `API_KEY` | read-only key for the PrestaShop Webservice API |
+| `CYPRESS_CUSTOMER_EMAIL` | `CUSTOMER_EMAIL` | dedicated customer account (no test modifies it) |
+| `CYPRESS_CUSTOMER_PASSWORD` | `CUSTOMER_PASSWORD` | password of the dedicated customer account |
+| `TEAMS_WEBHOOK_URL` (CI only) | `TEAMS_WEBHOOK_URL` | Teams webhook for failure notifications; optional |
+
+In workflows secrets are used only as `${{ secrets.NAME }}` and passed to Cypress as `CYPRESS_*` variables.
 
 Secrets are stored only in Cypress `env` (without the `CYPRESS_` prefix) and are read in tests with
 `cy.env(['API_KEY'], { log: false })`. Public values (`apiUrl`, `language`, grep tags) are in `expose`
@@ -48,6 +51,27 @@ and are read with `Cypress.expose('apiUrl')`. Never put a secret into `expose`.
 | `npm run report:open` | opens the generated report |
 
 Retries: 0 locally, 1 in CI (`CI` environment variable). Videos are recorded only in CI and are kept only for specs with a failure.
+
+## CI/CD (GitHub Actions)
+| Workflow | Trigger | What it runs | Artefacts |
+|---|---|---|---|
+| `pr-checks.yml` | every pull request into `master` | job `static-checks` (lint, type check), then job `smoke` (`@smoke`) | log only; flaky tests in the job summary |
+| `smoke.yml` | manually (`workflow_dispatch`) | `@smoke`, Allure report, Teams notification on failure | `smoke-report` (Allure report + `run-summary.json`) always; `smoke-screenshots-videos` only on failure; 30 days |
+
+Running the smoke suite manually: Actions → Smoke → Run workflow, optionally fill in the application version
+(empty = `unknown`). The run name contains the suite, the environment and the version. The workflow must be on
+the default branch to be offered in the UI.
+
+- The Allure report shows the environment, suite, application version, branch, commit and run link
+  (`environmentInfo` in `cypress.config.ts`). Download the artefact and open it with `npx allure open allure-report`.
+- `run-summary.json` lists every test (spec, title, state, attempts, flaky flag, duration); the `after:spec` hook writes it.
+- Teams: on failure the workflow posts an Adaptive Card (suite, environment, version, failed and flaky counts,
+  link to the run) to `TEAMS_WEBHOOK_URL`. The payload is meant for a webhook created with the Teams Workflows app;
+  a legacy Office 365 connector needs a different format. Without the secret the step is skipped.
+- Branch protection on `master` cannot be enforced: the repository is private on a free GitHub plan, where rulesets
+  and branch protection rules are not enforced. The rule is followed manually: changes go to `master` only through
+  a pull request, merged after `static-checks` and `smoke` pass and after one approval. After moving to a paid plan,
+  set up a ruleset for the default branch with these required checks and one approval.
 
 ## Tags
 | Tag | Meaning |
