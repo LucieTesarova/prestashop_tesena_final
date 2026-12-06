@@ -122,12 +122,34 @@ Elements that use a temporary CSS selector and need a `data-testid`:
 | HeaderComponent | "Sign in" link | `#_desktop_user_info .user-info a` |
 | LoginPage | "Forgot your password?" link (not used yet) | `.forgot-password a` |
 | all pages | page heading (not used yet) | `#main .page-header h1` |
+| HeaderComponent | currency links (identified only by `id_currency` in their URL) | `#_desktop_currency_selector a[href$="id_currency=<id>"]` |
+| HeaderComponent | selected currency in the dropdown | `#_desktop_currency_selector li.current a[...]` |
+| ProductDetailPage | current price (value read from its `content` attribute) | `body#product .product-prices .current-price-value` |
+| ProductDetailPage | regular price before discount | `body#product .product-prices .regular-price` |
+| ProductDetailPage | discount percent | `body#product .product-prices .discount-percentage` |
+| ShoppingCartPage | cart line of a product | `body#cart .cart-items .cart-item:has([data-id-product="<id>"])` |
+| ShoppingCartPage | unit price / line total / quantity in a cart line | `.current-price .price` / `.product-line-actions .product-price` / `.js-cart-line-product-quantity` |
+
+## Price tests: data sources and deviations
+- Expected prices are calculated by `calculateExpectedPrice()` (`cypress/utils/price.ts`), independently of the shop:
+  (base price + combination impact) × (1 + tax) × (1 − discount) × conversion rate × quantity, rounded to the
+  currency precision only at the end. The shop rounds the cart line total, not the unit price (verified:
+  CZK 23.1352 × 2 = 46.27, not 23.14 × 2 = 46.28).
+- A product without combinations has no `id_default_combination` in `products/{id}` (the list output shows 0);
+  the client treats a missing value as 0.
+- From the Webservice API (read-only key): base price (`products`), price impact of the default combination
+  (`combinations`), currency id, conversion rate and precision (`currencies`).
+- The read-only key has no access to `specific_prices`, `taxes` and `tax_rule_groups` (401). The discount percent
+  and the tax rate are therefore manually verified values in `cypress/data/discount-data.json`; check them when
+  the shop's discounts or taxes change.
+- `ShoppingCartPage` finds a cart line by product id (`data-id-product`), not by the product title
+  (`getItemPrice(productId)`), because the title is a text that may differ by language.
 
 ## Risk area coverage
 | # | Risk area | Automated scenario | Suite |
 |---|---|---|---|
 | 1 | Purchase process | – | – |
-| 2 | Price, discounts and currency | – | – |
+| 2 | Price, discounts and currency | discounted product shows the expected price after switching the currency, 3 products × 3 currencies (`product-price.cy.ts`; product 1 in EUR is the smoke test); discount percent (`product-price.cy.ts`); cart price of 2 pieces in each currency (`cart-price.cy.ts`); availability and format of the API price resources (`api/price-resources.cy.ts`) | `@smoke` + `@regression` (1 test); `@regression` |
 | 3 | Login and registration | registered customer signs in (`login.cy.ts`); new customer registers with a unique e-mail (`registration.cy.ts`) | `@smoke` + `@regression`; `@regression` |
 | 4 | Search and catalogue | – | – |
 | 5 | Product detail and variants | – | – |
