@@ -13,15 +13,31 @@ const SMOKE_CURRENCY = 'EUR';
 /** Opens the product, switches the currency and verifies the displayed price (and regular price of a discounted product). */
 function verifyPriceAfterCurrencySwitch(productId: number, discountPercent: number, isoCode: string) {
   getPriceInputs(productId, isoCode).then((inputs) => {
-    const { taxRatePercent } = discountData;
+    const expectedPrice = calculateExpectedPrice({
+      basePrice: inputs.basePrice,
+      combinationImpact: inputs.combinationImpact,
+      conversionRate: inputs.conversionRate,
+      precision: inputs.precision,
+      taxRatePercent: discountData.taxRatePercent,
+      discountPercent: discountPercent,
+    });
+    // The regular price is the price without the discount.
+    const expectedRegularPrice = calculateExpectedPrice({
+      basePrice: inputs.basePrice,
+      combinationImpact: inputs.combinationImpact,
+      conversionRate: inputs.conversionRate,
+      precision: inputs.precision,
+      taxRatePercent: discountData.taxRatePercent,
+      discountPercent: 0,
+    });
     const productPage = new ProductDetailPage().open(productId);
 
     productPage.header.selectCurrency(inputs.currencyId);
 
     productPage.header.getSelectedCurrency().should('equal', isoCode);
-    productPage.getPrice().should('equal', calculateExpectedPrice({ ...inputs, taxRatePercent, discountPercent }));
+    productPage.getPrice().should('equal', expectedPrice);
     if (discountPercent > 0) {
-      productPage.getRegularPrice().should('equal', calculateExpectedPrice({ ...inputs, taxRatePercent, discountPercent: 0 }));
+      productPage.getRegularPrice().should('equal', expectedRegularPrice);
     }
   });
 }

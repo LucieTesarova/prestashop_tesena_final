@@ -1,5 +1,6 @@
 import { parsePrice } from '../utils/price';
 import { HeaderComponent } from './header.component';
+import { PersonalInformationPage } from './personal-information.page';
 
 /**
  * Shopping cart page. A cart line is found by product id (`data-id-product`), not by the product title,
@@ -13,6 +14,7 @@ export class ShoppingCartPage {
   private readonly itemTotal: string;
   private readonly itemQuantityInput: string;
   private readonly subtotal: string;
+  private readonly proceedToCheckoutButton: string;
 
   constructor() {
     this.header = new HeaderComponent();
@@ -23,6 +25,8 @@ export class ShoppingCartPage {
     this.itemTotal = '.product-line-actions .product-price';
     this.itemQuantityInput = '.js-cart-line-product-quantity';
     this.subtotal = '#cart-subtotal-products .value';
+    // Temporary selector: the link has only semantic classes and a language-dependent URL (listed in README).
+    this.proceedToCheckoutButton = 'body#cart .cart-detailed-actions a.btn-primary';
   }
 
   open() {
@@ -56,6 +60,11 @@ export class ShoppingCartPage {
   /** Subtotal of the products (without shipping). */
   getSubtotal() {
     return this.getPrice(this.subtotal);
+  }
+
+  clickProceedToCheckout() {
+    cy.get(this.proceedToCheckoutButton).click();
+    return new PersonalInformationPage().waitForPage();
   }
 
   private cartLine(productId: number) {
