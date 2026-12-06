@@ -229,7 +229,7 @@ README
 
 - ProductDetailPage: getTitle(), selectSize(size), selectColor(color), selectDimension(dimension), setQuantity(quantity), addToCart(), getPrice(), getRegularPrice(), getDiscountPercent()
 
-- ShoppingCartPage: getTitle(), getProductTitles(), getQuantity(productTitle), getDimension(productTitle), getItemPrice(productTitle), getItemTotal(productTitle), getSubtotal(), getShippingPrice(), getTotalPrice(), getCartItemCount(), setQuantity(productTitle, quantity), removeProduct(productTitle), clickProceedToCheckout(), clickContinueShopping()
+- ShoppingCartPage: getTitle(), getProductTitles(), getQuantity(productId), getDimension(productId), getItemPrice(productId), getItemTotal(productId), getSubtotal(), getShippingPrice(), getTotalPrice(), getCartItemCount(), setQuantity(productId, quantity), removeProduct(productId), clickProceedToCheckout(), clickContinueShopping() (řádek košíku se hledá podle ID produktu – atribut `data-id-product`, ne podle názvu produktu, který je text a může se lišit podle jazyka)
 
 - PersonalInformationPage: getTitle(), fillPersonalData(customer), clickContinue()
 
@@ -263,7 +263,7 @@ loggedInCustomerFixture, newCustomerFixture, productInCartFixture, checkoutReady
 | 5. Detail produktu a varianty | ProductDetailPage, ShoppingCartPage | product-detail-data.json | productInCartFixture |
 
 ### Část 3: Data, konfigurace a credentials
-Vstupy výpočtu ceny (základní cena, sleva, sazba daně, kurz měny) a sklad čteme z API (read). Očekávanou výslednou cenu počítá test nezávisle (`calculateExpectedPrice()` v `utils/`) nebo ji bere z ručně ověřených hodnot v `discount-data.json`.
+Vstupy výpočtu ceny dostupné přes API (read) čteme z API: základní cenu, příplatek kombinace, kurz a přesnost měny, sklad. Sleva a sazba daně přes API dostupné nejsou (klíč nemá přístup ke zdrojům `specific_prices`, `taxes`, `tax_rule_groups`), proto jsou ručně ověřené v `discount-data.json`. Očekávanou výslednou cenu počítá test nezávisle (`calculateExpectedPrice()` v `utils/`): (základní cena + příplatek kombinace) × (1 + daň) × (1 − sleva) × kurz × množství, zaokrouhleno až na konci na přesnost měny. E-shop zaokrouhluje součet řádku košíku, ne cenu za kus (CZK 23,1352 × 2 = 46,27, ne 23,14 × 2 = 46,28).
 Před spuštěním testů se bude využívat Fixtures a připravená data, kde to bude vhodné. Testy, které účet nemění, používají vyhrazený účet (`loggedInCustomerFixture`), jeho e-mail a heslo jsou v secrets.  Vyhrazený účet žádný test nemění, ani košík a adresy. Testy, které data mění nebo ověřují registraci, si zaregistrují nový účet s unikátním e-mailem (`newCustomerFixture`); průchod pokladnou probíhá jako host s unikátním e-mailem (`checkoutReadyFixture`).
 Úklid není možný (API klíč je pouze pro čtení, bez přístupu do administrace), proto testy nespoléhají na úklid. Testy, které data mění, vytvářejí vlastní data s unikátními hodnotami. Testy, které data nemění, používají vyhrazený účet, takže na sdílené instanci nevznikají zbytečné účty.
 

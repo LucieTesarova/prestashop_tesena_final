@@ -1,0 +1,8 @@
+{
+  "taxRatePercent": 21,
+  "products": [
+    { "productId": 1, "discountPercent": 20 },
+    { "productId": 2, "discountPercent": 20 },
+    { "productId": 6, "discountPercent": 0 }
+  ]
+}
