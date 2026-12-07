@@ -1,0 +1,13 @@
+{
+  "productId": 1,
+  "quantity": 1,
+  "currency": "CZK",
+  "carrierId": 2,
+  "shippingPrice": 8.47,
+  "address": {
+    "countryId": 16,
+    "address": "Testovaci 1",
+    "postalCode": "110 00",
+    "city": "Praha"
+  }
+}

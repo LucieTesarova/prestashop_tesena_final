@@ -18,10 +18,24 @@ describe('Cart price and currency', () => {
       productInCartFixture({ productId, quantity: QUANTITY });
 
       getPriceInputs(productId, isoCode).then((inputs) => {
-        const priceCalculation = { ...inputs, taxRatePercent: discountData.taxRatePercent, discountPercent };
-        const unitPrice = calculateExpectedPrice(priceCalculation);
+        const unitPrice = calculateExpectedPrice({
+          basePrice: inputs.basePrice,
+          combinationImpact: inputs.combinationImpact,
+          conversionRate: inputs.conversionRate,
+          precision: inputs.precision,
+          taxRatePercent: discountData.taxRatePercent,
+          discountPercent: discountPercent,
+        });
         // The shop rounds the line total (unrounded unit price x quantity), e.g. CZK 23.1352 x 2 = 46.27, not 23.14 x 2.
-        const lineTotal = calculateExpectedPrice({ ...priceCalculation, quantity: QUANTITY });
+        const lineTotal = calculateExpectedPrice({
+          basePrice: inputs.basePrice,
+          combinationImpact: inputs.combinationImpact,
+          conversionRate: inputs.conversionRate,
+          precision: inputs.precision,
+          taxRatePercent: discountData.taxRatePercent,
+          discountPercent: discountPercent,
+          quantity: QUANTITY,
+        });
         const cartPage = new ShoppingCartPage().open();
 
         cartPage.getQuantity(productId).should('equal', QUANTITY);

@@ -129,6 +129,9 @@ Elements that use a temporary CSS selector and need a `data-testid`:
 | ProductDetailPage | discount percent | `body#product .product-prices .discount-percentage` |
 | ShoppingCartPage | cart line of a product | `body#cart .cart-items .cart-item:has([data-id-product="<id>"])` |
 | ShoppingCartPage | unit price / line total / quantity in a cart line | `.current-price .price` / `.product-line-actions .product-price` / `.js-cart-line-product-quantity` |
+| ShoppingCartPage | "Proceed to checkout" link (its URL depends on the language) | `body#cart .cart-detailed-actions a.btn-primary` |
+| PaymentPage | shipping price in the checkout cart summary | `#js-checkout-summary #cart-subtotal-shipping span.value` |
+| PaymentPage | total in the checkout cart summary | `#js-checkout-summary .cart-summary-totals .cart-total .value` |
 
 ## Price tests: data sources and deviations
 - Expected prices are calculated by `calculateExpectedPrice()` (`cypress/utils/price.ts`), independently of the shop:
@@ -145,10 +148,25 @@ Elements that use a temporary CSS selector and need a `data-testid`:
 - `ShoppingCartPage` finds a cart line by product id (`data-id-product`), not by the product title
   (`getItemPrice(productId)`), because the title is a text that may differ by language.
 
+## Purchase process: data sources and deviations
+- The checkout runs as a guest (`checkoutReadyFixture`) with a unique e-mail from `buildUniqueCustomer()` and
+  without a password, so no customer account is created. Guests and their addresses cannot be cleaned up.
+- The order cannot be completed: the shop has no payment method. The test ends at the payment step and
+  deliberately does not verify the message about the missing payment method.
+- From the Webservice API (read-only key): product price inputs (as in the price tests), carrier id
+  (`carriers`: "My carrier" = 2) and country id (`countries`: Czechia = 16, postal code format `NNN NN`).
+- The read-only key has no access to `deliveries`, `price_ranges`, `weight_ranges`, `zones` and `configurations`
+  (401), so the shipping price cannot be calculated from the API. The shipping price (tax included, CZK) is
+  a manually verified value in `cypress/data/checkout-data.json`; check it when the carrier's prices change.
+- Deviations from the strategy's list of page objects: `PaymentPage.getNoPaymentMethodMessage()` is not
+  implemented (the message must not be verified); the shipping price is read by `PaymentPage.getShippingPrice()`
+  from the cart summary on the payment step (not by `ShippingMethodPage.getShippingPrice()`), because that page
+  is loaded with the confirmed carrier, while the summary on the shipping step is refreshed asynchronously.
+
 ## Risk area coverage
 | # | Risk area | Automated scenario | Suite |
 |---|---|---|---|
-| 1 | Purchase process | – | – |
+| 1 | Purchase process | guest goes through checkout (personal data, address, "My carrier") to the payment step; cart line total, subtotal, shipping price and total are verified (`checkout.cy.ts`); the order is not completed (no payment method) | `@smoke` + `@regression` + `@e2e` |
 | 2 | Price, discounts and currency | discounted product shows the expected price after switching the currency, 3 products × 3 currencies (`product-price.cy.ts`; product 1 in EUR is the smoke test); discount percent (`product-price.cy.ts`); cart price of 2 pieces in each currency (`cart-price.cy.ts`); availability and format of the API price resources (`api/price-resources.cy.ts`) | `@smoke` + `@regression` (1 test); `@regression` |
 | 3 | Login and registration | registered customer signs in (`login.cy.ts`); new customer registers with a unique e-mail (`registration.cy.ts`) | `@smoke` + `@regression`; `@regression` |
 | 4 | Search and catalogue | – | – |
