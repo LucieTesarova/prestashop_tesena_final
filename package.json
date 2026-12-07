@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test:smoke": "cypress run --browser chrome --expose grepTags=@smoke+-@quarantine,grepFilterSpecs=true,grepOmitFiltered=true",
     "test:regression": "cypress run --browser chrome --expose grepTags=@regression+-@quarantine,grepFilterSpecs=true,grepOmitFiltered=true",
+    "test:quarantine": "cypress run --browser chrome --expose grepTags=@quarantine,grepFilterSpecs=true,grepOmitFiltered=true",
     "report": "allure generate allure-results -o allure-report",
     "report:open": "allure open allure-report"
   },
