@@ -47,6 +47,7 @@ and are read with `Cypress.expose('apiUrl')`. Never put a secret into `expose`.
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run test:smoke` | tests tagged `@smoke`, without `@quarantine` |
 | `npm run test:regression` | tests tagged `@regression`, without `@quarantine` |
+| `npm run test:quarantine` | tests tagged `@quarantine` (unstable tests, run separately) |
 | `npm run report` | generates Allure Report 3 from `allure-results/` into `allure-report/` |
 | `npm run report:open` | opens the generated report |
 
@@ -57,10 +58,23 @@ Retries: 0 locally, 1 in CI (`CI` environment variable). Videos are recorded onl
 |---|---|---|---|
 | `pr-checks.yml` | every pull request into `master` | job `static-checks` (lint, type check), then job `smoke` (`@smoke`) | log only; flaky tests in the job summary |
 | `smoke.yml` | manually (`workflow_dispatch`) | `@smoke`, Allure report, Teams notification on failure | `smoke-report` (Allure report + `run-summary.json`) always; `smoke-screenshots-videos` only on failure; 30 days |
+| `nightly.yml` | every night at 2:20 UTC (`'20 2 * * *'`); also manually | job `regression`: `@regression` without `@quarantine`, Allure report with history, Teams notification on failure; then job `quarantine`: `@quarantine`, never blocks | `nightly-report` always; `nightly-screenshots-videos` only on failure; `nightly-quarantine-report` always; 30 days |
+| `release.yml` | manually (`workflow_dispatch`) before a release | `@regression` without `@quarantine`, Allure report, Teams notification on failure | `release-report` always; `release-screenshots-videos` only on failure; 30 days |
 
-Running the smoke suite manually: Actions → Smoke → Run workflow, optionally fill in the application version
-(empty = `unknown`). The run name contains the suite, the environment and the version. The workflow must be on
-the default branch to be offered in the UI.
+Running a workflow manually: Actions → Smoke / Nightly regression / Release verification → Run workflow, optionally
+fill in the application version (empty = `unknown`). The run name contains the suite, the environment and the version.
+A workflow must be on the default branch to be offered in the UI; the nightly schedule also runs only from the
+default branch.
+
+- Allure history and trends are kept only for the nightly regression: `nightly.yml` restores `.allure/history.jsonl`
+  from `actions/cache` (latest key with the prefix `allure-history-`), `npm run report` appends the run to it and the
+  file is saved under a new key (cache keys cannot be overwritten). A cache unused for 7 days is deleted by GitHub;
+  the history then starts again. Smoke, release verification and the quarantine job have no history.
+- Quarantine job (`nightly.yml`): runs after the regression (not in parallel, to keep the load on the shared instance
+  low) with `continue-on-error`, so a failure never blocks and sends no Teams message. Its report shows whether
+  a quarantined test is stable again. Without any `@quarantine` test the job runs no tests.
+- Deviation from the strategy: `nightly.yml` can also be started manually (`workflow_dispatch`), so the workflow can
+  be verified right after merge and a run can be repeated after an outage.
 
 - The Allure report shows the environment, suite, application version, branch, commit and run link
   (`environmentInfo` in `cypress.config.ts`). Download the artefact and open it with `npx allure open allure-report`.
@@ -68,6 +82,9 @@ the default branch to be offered in the UI.
 - Teams: on failure the workflow posts an Adaptive Card (suite, environment, version, failed and flaky counts,
   link to the run) to `TEAMS_WEBHOOK_URL`. The payload is meant for a webhook created with the Teams Workflows app;
   a legacy Office 365 connector needs a different format. Without the secret the step is skipped.
+  `smoke.yml`, `nightly.yml` and `release.yml` all use the one `TEAMS_WEBHOOK_URL`, so all messages go to one channel.
+  The strategy names separate channels (smoke: QA + Devs, nightly: QA, release: Release); a webhook posts to one
+  channel only, so this needs one secret per channel (future change of the strategy, workflows and `.env.example`).
 - Branch protection on `master` cannot be enforced: the repository is private on a free GitHub plan, where rulesets
   and branch protection rules are not enforced. The rule is followed manually: changes go to `master` only through
   a pull request, merged after `static-checks` and `smoke` pass and after one approval. After moving to a paid plan,
@@ -80,6 +97,12 @@ the default branch to be offered in the UI.
 | `@regression` | nightly regression and release verification |
 | `@e2e` | long end-to-end flow (e.g. whole purchase); always also `@regression` |
 | `@quarantine` | unstable test; excluded from all other suites |
+
+Quarantine (details in the strategy, CI/CD design, part 3): a test that was flaky at least 2× in the last 10 runs
+of its suite gets the tag `@quarantine` in addition to its other tags (e.g. `{ tags: ['@regression', '@quarantine'] }`)
+and runs only in the nightly quarantine job. A smoke test is fixed first instead, so the critical scenario keeps
+its coverage. The tag is removed after the cause is fixed and the test passed 10 runs in a row without a retry
+(`attempts: 1` in `run-summary.json` of the quarantine job). Never use `.skip` instead.
 
 ## Project structure
 ```
@@ -173,4 +196,34 @@ Elements that use a temporary CSS selector and need a `data-testid`:
 | 5 | Product detail and variants | – | – |
 
 ## Release summary template (for the release manager)
-TODO: to be added together with the release workflow.
+After the release verification (`release.yml`) the QA Automation Lead writes the summary from the Allure report
+(`release-report`), `run-summary.json` and GitHub Issues and posts it to Teams. The workflow itself only notifies
+about a failed run. The release manager needs no access to the repository.
+
+```
+Release verification: <application version>
+Result: PASS / FAIL
+Run: <link to the GitHub Actions run>     Duration: <hh:mm>
+Tests: <passed> passed, <failed> failed, <flaky> flaky (passed on retry)
+
+Failures:
+- <test name>: cause:<app|test|data|env>, <decision: blocking bug / fixed and re-run / not blocking>, <issue link>
+
+Manual and exploratory testing: <result, areas covered, link to notes>
+
+Not verified:
+- order completion and payment (the shop has no payment method; checkout is verified up to the payment step)
+- <risk areas without automated scenario, e.g. search and catalogue, product variants>
+- layout, visual details, translations and content (manual / exploratory only)
+- production environment (only the test instance is verified)
+
+Recommendation: GO / NO-GO
+```
+
+Release criteria (strategy, reporting strategy, part 3):
+- all tests of the priority 1 and 2 risk areas passed,
+- no failure is left without a decision; a blocking application bug means NO-GO,
+- the QA Automation Lead resolves failures or re-runs the tests before the decision,
+- the result of manual and exploratory testing is part of the summary.
+
+The release manager decides on the release based on the QA Automation Lead's recommendation.
