@@ -155,6 +155,9 @@ Elements that use a temporary CSS selector and need a `data-testid`:
 | ShoppingCartPage | "Proceed to checkout" link (its URL depends on the language) | `body#cart .cart-detailed-actions a.btn-primary` |
 | PaymentPage | shipping price in the checkout cart summary | `#js-checkout-summary #cart-subtotal-shipping span.value` |
 | PaymentPage | total in the checkout cart summary | `#js-checkout-summary .cart-summary-totals .cart-total .value` |
+| SearchResultsPage | search result of a product | `body#search #js-product-list .js-product-miniature[data-id-product="<id>"]` |
+| SearchResultsPage | link to the product detail in a search result | `.product-title a` |
+| ShoppingCartPage | combination of a cart line (read from its remove link) | `body#cart .cart-items .cart-item [data-id-product="<id>"][data-id-product-attribute]` |
 
 ## Price tests: data sources and deviations
 - Expected prices are calculated by `calculateExpectedPrice()` (`cypress/utils/price.ts`), independently of the shop:
@@ -186,14 +189,35 @@ Elements that use a temporary CSS selector and need a `data-testid`:
   from the cart summary on the payment step (not by `ShippingMethodPage.getShippingPrice()`), because that page
   is loaded with the confirmed carrier, while the summary on the shipping step is refreshed asynchronously.
 
+## Search and product variants: data sources and deviations
+- Search runs through the search field in the header (`HeaderComponent.searchFor()`), like a customer. The form
+  leads to a language-dependent URL (`/en/search`, `/cs/vyhledavani`); the language-independent
+  `index.php?controller=search&s=...` loses the query on redirect and always shows no results.
+- Queries and expected product ids are manually verified values in `cypress/data/product-data.json`
+  (the query is the product name). Results are matched by product id (`data-id-product`), not by the title.
+- Variants are selected by attribute value ids (`cypress/data/product-detail-data.json`: size `group[1]`,
+  color `group[2]` on the product page), not by their texts. The `label` field is used only in the test name.
+- From the Webservice API (read-only key): the expected combination id (`combinations` filtered by product,
+  matched by its attribute values) and its stock (`stock_availables`). The variant test checks the stock as
+  a precondition (an out-of-stock variant cannot be added to the cart).
+- After a size or color change the shop re-renders the variants (AJAX refresh). The page object waits for the
+  `selected` / `checked` attribute that only the re-rendered form has, not for the request: choosing an already
+  selected color (e.g. White) sends no request.
+- Deviations from the strategy's list of page objects: `SearchResultsPage.getProductIds()` and
+  `clickProduct(productId)` instead of `getProductTitles()` and `clickProduct(productTitle)` (the title is
+  a text in the app language); `selectSize(sizeId)` / `selectColor(colorId)` take attribute value ids;
+  `selectDimension()`, `getNumberOfResults()` and `HomePage.getProductTitles()` / `clickProduct()` are not
+  implemented (no test needs them yet). `productInCartFixture` is not used by the variant test: adding the selected
+  variant to the cart is the verified behaviour.
+
 ## Risk area coverage
 | # | Risk area | Automated scenario | Suite |
 |---|---|---|---|
 | 1 | Purchase process | guest goes through checkout (personal data, address, "My carrier") to the payment step; cart line total, subtotal, shipping price and total are verified (`checkout.cy.ts`); the order is not completed (no payment method) | `@smoke` + `@regression` + `@e2e` |
 | 2 | Price, discounts and currency | discounted product shows the expected price after switching the currency, 3 products × 3 currencies (`product-price.cy.ts`; product 1 in EUR is the smoke test); discount percent (`product-price.cy.ts`); cart price of 2 pieces in each currency (`cart-price.cy.ts`); availability and format of the API price resources (`api/price-resources.cy.ts`) | `@smoke` + `@regression` (1 test); `@regression` |
 | 3 | Login and registration | registered customer signs in (`login.cy.ts`); new customer registers with a unique e-mail (`registration.cy.ts`) | `@smoke` + `@regression`; `@regression` |
-| 4 | Search and catalogue | – | – |
-| 5 | Product detail and variants | – | – |
+| 4 | Search and catalogue | search by product name shows the product in the results, and the result opens its detail, 2 products (`search.cy.ts`) | `@regression` |
+| 5 | Product detail and variants | selecting size and color adds the matching variant (combination id from the API) to the cart, 2 variants (`product-variant.cy.ts`); availability and format of the API variant resources (`api/variant-resources.cy.ts`) | `@regression` |
 
 ## Release summary template (for the release manager)
 After the release verification (`release.yml`) the QA Automation Lead writes the summary from the Allure report
@@ -213,7 +237,7 @@ Manual and exploratory testing: <result, areas covered, link to notes>
 
 Not verified:
 - order completion and payment (the shop has no payment method; checkout is verified up to the payment step)
-- <risk areas without automated scenario, e.g. search and catalogue, product variants>
+- <risk areas without automated scenario, if any>
 - layout, visual details, translations and content (manual / exploratory only)
 - production environment (only the test instance is verified)
 

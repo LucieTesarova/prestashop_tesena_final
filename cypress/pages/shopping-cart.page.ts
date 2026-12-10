@@ -57,6 +57,16 @@ export class ShoppingCartPage {
       .then((value) => Number(value));
   }
 
+  /**
+   * Combination (variant) ids of the product's cart lines, e.g. [4] for one line with size M and color Black.
+   * Read from the line's remove link, the only element carrying both `data-id-product` and `data-id-product-attribute`.
+   */
+  getCombinationIds(productId: number) {
+    return cy
+      .get(`${this.cartItem} [data-id-product="${productId}"][data-id-product-attribute]`)
+      .then(($links) => Cypress._.map($links, (link) => Number(link.getAttribute('data-id-product-attribute'))));
+  }
+
   /** Subtotal of the products (without shipping). */
   getSubtotal() {
     return this.getPrice(this.subtotal);

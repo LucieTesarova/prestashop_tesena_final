@@ -1,4 +1,5 @@
 import { LoginPage } from './login.page';
+import { SearchResultsPage } from './search-results.page';
 
 export class HeaderComponent {
   private readonly signInLink: string;
@@ -6,6 +7,7 @@ export class HeaderComponent {
   private readonly languageSelector: string;
   private readonly currencyDropdown: string;
   private readonly currencySelector: string;
+  private readonly searchInput: string;
 
   constructor() {
     // Temporary selector: the link has no stable locator (listed in README for developers).
@@ -14,11 +16,22 @@ export class HeaderComponent {
     this.languageSelector = '#_desktop_language_selector';
     this.currencyDropdown = '#_desktop_currency_selector [data-toggle="dropdown"]';
     this.currencySelector = '#_desktop_currency_selector';
+    // The page "no results" has a second #search_widget in its content, hence the #header container.
+    this.searchInput = '#header #search_widget input[name="s"]';
   }
 
   clickSignIn() {
     cy.get(this.signInLink).click();
     return new LoginPage().waitForPage();
+  }
+
+  /**
+   * Searches the catalogue like a customer: types the query and submits it with Enter. The form leads to
+   * a language-dependent URL (`/en/search`); `index.php?controller=search` loses the query on redirect.
+   */
+  searchFor(query: string) {
+    cy.get(this.searchInput).type(`${query}{enter}`);
+    return new SearchResultsPage().waitForPage();
   }
 
   /** Switches the shop language by ISO code (e.g. 'en', 'cs') and waits until the page is reloaded in it. */
