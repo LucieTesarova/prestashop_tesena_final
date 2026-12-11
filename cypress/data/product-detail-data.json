@@ -1,0 +1,7 @@
+{
+  "productId": 1,
+  "variants": [
+    { "label": "M, Black", "sizeId": 2, "colorId": 11 },
+    { "label": "XL, White", "sizeId": 4, "colorId": 8 }
+  ]
+}

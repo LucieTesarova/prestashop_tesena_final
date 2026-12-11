@@ -1,0 +1,6 @@
+{
+  "products": [
+    { "query": "Hummingbird printed t-shirt", "productId": 1 },
+    { "query": "Mug The adventure begins", "productId": 7 }
+  ]
+}
