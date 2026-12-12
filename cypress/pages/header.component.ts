@@ -59,4 +59,9 @@ export class HeaderComponent {
   getSelectedCurrency() {
     return cy.window({ log: false }).its('prestashop.currency.iso_code');
   }
+
+  /** Whether a customer is signed in, from the shop's JavaScript object, independent of the language. */
+  isCustomerSignedIn() {
+    return cy.window({ log: false }).its('prestashop.customer.is_logged');
+  }
 }

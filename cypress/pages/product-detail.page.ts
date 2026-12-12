@@ -1,8 +1,10 @@
 import { parsePercent, parsePrice } from '../utils/price';
 import { HeaderComponent } from './header.component';
+import { ShoppingCartModalComponent } from './shopping-cart-modal.component';
 
 export class ProductDetailPage {
   readonly header: HeaderComponent;
+  readonly cartModal: ShoppingCartModalComponent;
   private readonly pageBody: string;
   private readonly productIdInput: string;
   private readonly sizeSelect: string;
@@ -12,10 +14,10 @@ export class ProductDetailPage {
   private readonly discountPercent: string;
   private readonly quantityInput: string;
   private readonly addToCartButton: string;
-  private readonly cartModal: string;
 
   constructor() {
     this.header = new HeaderComponent();
+    this.cartModal = new ShoppingCartModalComponent();
     this.pageBody = 'body#product';
     this.productIdInput = '#product_page_product_id';
     // Variant attributes are form fields named by the attribute group id: group[1] = size, group[2] = color.
@@ -27,7 +29,6 @@ export class ProductDetailPage {
     this.discountPercent = 'body#product .product-prices .discount-percentage';
     this.quantityInput = '#quantity_wanted';
     this.addToCartButton = '[data-button-action="add-to-cart"]';
-    this.cartModal = '#blockcart-modal';
   }
 
   open(productId: number) {
@@ -71,7 +72,7 @@ export class ProductDetailPage {
   /** Adds the product to the cart and waits for the confirmation modal; the customer stays on the product page. */
   addToCart() {
     cy.get(this.addToCartButton).click();
-    cy.get(this.cartModal);
+    this.cartModal.waitForComponent();
     return this;
   }
 

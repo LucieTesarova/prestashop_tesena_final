@@ -13,6 +13,7 @@ export class ShoppingCartPage {
   private readonly itemPrice: string;
   private readonly itemTotal: string;
   private readonly itemQuantityInput: string;
+  private readonly removeLink: string;
   private readonly subtotal: string;
   private readonly proceedToCheckoutButton: string;
 
@@ -24,9 +25,15 @@ export class ShoppingCartPage {
     this.itemPrice = '.current-price .price';
     this.itemTotal = '.product-line-actions .product-price';
     this.itemQuantityInput = '.js-cart-line-product-quantity';
+    // The remove link of a line carries `data-id-product` and `data-id-product-attribute`.
+    this.removeLink = '[data-link-action="delete-from-cart"]';
     this.subtotal = '#cart-subtotal-products .value';
     // Temporary selector: the link has only semantic classes and a language-dependent URL (listed in README).
     this.proceedToCheckoutButton = 'body#cart .cart-detailed-actions a.btn-primary';
+    // Removing a line posts to the remove link (`...cart?delete=1&...`), then the shop refreshes the cart
+    // (`...cart?ajax=1&action=refresh`). The URLs depend on the language, the parameters do not.
+    cy.intercept('POST', '**delete=1*').as('deleteFromCart');
+    cy.intercept('POST', '**action=refresh*').as('refreshCart');
   }
 
   open() {
@@ -67,9 +74,27 @@ export class ShoppingCartPage {
       .then(($links) => Cypress._.map($links, (link) => Number(link.getAttribute('data-id-product-attribute'))));
   }
 
+  /** Ids of the products in the cart, one per cart line (read from the lines' remove links). */
+  getProductIds() {
+    return cy
+      .get(`${this.cartItem} ${this.removeLink}[data-id-product]`)
+      .then(($links) => Cypress._.map($links, (link) => Number(link.getAttribute('data-id-product'))));
+  }
+
   /** Subtotal of the products (without shipping). */
   getSubtotal() {
     return this.getPrice(this.subtotal);
+  }
+
+  /**
+   * Removes the product's line from the cart and waits until the shop has deleted it and refreshed the cart;
+   * the customer stays on the cart page.
+   */
+  removeProduct(productId: number) {
+    cy.get(`${this.cartItem} ${this.removeLink}[data-id-product="${productId}"]`).click();
+    cy.wait('@deleteFromCart');
+    cy.wait('@refreshCart');
+    return this;
   }
 
   clickProceedToCheckout() {
