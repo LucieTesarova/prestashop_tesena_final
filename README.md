@@ -9,23 +9,27 @@ written in Cypress + TypeScript. The source of truth for all decisions is
 - Node.js 24 LTS (`engines`: `>=24 <27`)
 - Google Chrome (tests run in Chrome)
 
-## Setup
+## Installation
+Access to the private repository is required.
 ```bash
-npm ci                # also downloads the Cypress binary (postinstall)
-cp .env.example .env  # then fill in the values locally, never commit .env
+git clone https://github.com/LucieTesarova/prestashop_tesena_final.git
+cd prestashop_tesena_final
+npm ci   # also downloads the Cypress binary (postinstall)
 ```
 
-npm 11 runs dependency install scripts only when they are approved in `allowScripts` in `package.json`.
-Only `cypress` is approved, pinned to its exact version. After upgrading Cypress, approve the new version
-with `npm install-scripts approve cypress` (part of the dependency update pull request); otherwise
-`npm ci` warns that the script was skipped and the Cypress binary is not downloaded.
+- After upgrading Cypress, approve its install script with `npm install-scripts approve cypress` (`allowScripts`
+  in `package.json`); otherwise `npm ci` skips it and the Cypress binary is not downloaded.
+- `overrides` forces a patched `glob` for the Allure CLI (vulnerable `glob ^13`). Remove it once `allure` depends
+  on a patched version (monthly dependency update) and check that `npm run report` still works.
 
-`overrides` in `package.json` forces `glob` 14.0.7 for the Allure CLI (`allure` requires `glob ^13`, which has
-moderate vulnerabilities GHSA-qxr8-q827-836c and, via `minimatch`, GHSA-g3hv-75wg-m249 / GHSA-c859-jr93-m5j4).
-Remove the override once `allure` depends on a patched `glob` (check during the monthly dependency update);
-after any change, verify that `npm run report` still generates the report.
+## Preparing `.env`
+```bash
+cp .env.example .env   # then fill in the values locally, never commit .env
+```
 
-`.env` (local) or GitHub Secrets (CI) provide:
+`.env` is in `.gitignore` and is loaded by `cypress.config.ts` (`dotenv`). `.env.example` contains only the
+variable names, without values. In CI the same values come from GitHub Secrets
+(Settings → Secrets and variables → Actions).
 
 | Variable | GitHub Secret | Meaning |
 |---|---|---|
@@ -34,13 +38,14 @@ after any change, verify that `npm run report` still generates the report.
 | `CYPRESS_CUSTOMER_PASSWORD` | `CUSTOMER_PASSWORD` | password of the dedicated customer account |
 | `TEAMS_WEBHOOK_URL` (CI only) | `TEAMS_WEBHOOK_URL` | Teams webhook for failure notifications; optional |
 
-In workflows secrets are used only as `${{ secrets.NAME }}` and passed to Cypress as `CYPRESS_*` variables.
+- The dedicated customer account is created once, manually, by registration in the shop UI. No test changes it
+  (not even its cart or addresses), so several tests may use it at the same time.
+- New customers (`newCustomerFixture`) and checkout guests get a unique e-mail and a random password generated
+  during the run (`buildUniqueCustomer()` in `cypress/utils/customer.ts`). They are not secrets and differ from
+  the password of the dedicated account.
+- The API key is read-only: data cannot be created, changed or deleted through the API, so tests never clean up.
 
-Secrets are stored only in Cypress `env` (without the `CYPRESS_` prefix) and are read in tests with
-`cy.env(['API_KEY'], { log: false })`. Public values (`apiUrl`, `language`, grep tags) are in `expose`
-and are read with `Cypress.expose('apiUrl')`. Never put a secret into `expose`.
-
-## Scripts
+## Running the suites
 | Script | What it does |
 |---|---|
 | `npm run lint` | ESLint (TypeScript, Cypress and Mocha rules) |
@@ -51,46 +56,19 @@ and are read with `Cypress.expose('apiUrl')`. Never put a secret into `expose`.
 | `npm run report` | generates Allure Report 3 from `allure-results/` into `allure-report/` |
 | `npm run report:open` | opens the generated report |
 
-Retries: 0 locally, 1 in CI (`CI` environment variable). Videos are recorded only in CI and are kept only for specs with a failure.
+```bash
+npx cypress run --browser chrome --spec cypress/e2e/ui/login.cy.ts   # one spec file
+npx cypress open --e2e --browser chrome                              # interactive mode
+```
 
-## CI/CD (GitHub Actions)
-| Workflow | Trigger | What it runs | Artefacts |
-|---|---|---|---|
-| `pr-checks.yml` | every pull request into `master` | job `static-checks` (lint, type check), then job `smoke` (`@smoke`) | log only; flaky tests in the job summary |
-| `smoke.yml` | manually (`workflow_dispatch`) | `@smoke`, Allure report, Teams notification on failure | `smoke-report` (Allure report + `run-summary.json`) always; `smoke-screenshots-videos` only on failure; 30 days |
-| `nightly.yml` | every night at 2:20 UTC (`'20 2 * * *'`); also manually | job `regression`: `@regression` without `@quarantine`, Allure report with history, Teams notification on failure; then job `quarantine`: `@quarantine`, never blocks | `nightly-report` always; `nightly-screenshots-videos` only on failure; `nightly-quarantine-report` always; 30 days |
-| `release.yml` | manually (`workflow_dispatch`) before a release | `@regression` without `@quarantine`, Allure report, Teams notification on failure | `release-report` always; `release-screenshots-videos` only on failure; 30 days |
-
-Running a workflow manually: Actions → Smoke / Nightly regression / Release verification → Run workflow, optionally
-fill in the application version (empty = `unknown`). The run name contains the suite, the environment and the version.
-A workflow must be on the default branch to be offered in the UI; the nightly schedule also runs only from the
-default branch.
-
-- Allure history and trends are kept only for the nightly regression: `nightly.yml` restores `.allure/history.jsonl`
-  from `actions/cache` (latest key with the prefix `allure-history-`), `npm run report` appends the run to it and the
-  file is saved under a new key (cache keys cannot be overwritten). A cache unused for 7 days is deleted by GitHub;
-  the history then starts again. Smoke, release verification and the quarantine job have no history.
-- Quarantine job (`nightly.yml`): runs after the regression (not in parallel, to keep the load on the shared instance
-  low) with `continue-on-error`, so a failure never blocks and sends no Teams message. Its report shows whether
-  a quarantined test is stable again. Without any `@quarantine` test the job runs no tests.
-- Deviation from the strategy: `nightly.yml` can also be started manually (`workflow_dispatch`), so the workflow can
-  be verified right after merge and a run can be repeated after an outage.
-
-- The Allure report shows the environment, suite, application version, branch, commit and run link
-  (`environmentInfo` in `cypress.config.ts`). Download the artefact and open it with `npx allure open allure-report`.
-- `run-summary.json` lists every test (spec, title, state, attempts, flaky flag, duration); the `after:spec` hook writes it.
-- Teams: on failure the workflow posts an Adaptive Card (suite, environment, version, failed and flaky counts,
-  link to the run) to `TEAMS_WEBHOOK_URL`. The payload is meant for a webhook created with the Teams Workflows app;
-  a legacy Office 365 connector needs a different format. Without the secret the step is skipped.
-  `smoke.yml`, `nightly.yml` and `release.yml` all use the one `TEAMS_WEBHOOK_URL`, so all messages go to one channel.
-  The strategy names separate channels (smoke: QA + Devs, nightly: QA, release: Release); a webhook posts to one
-  channel only, so this needs one secret per channel (future change of the strategy, workflows and `.env.example`).
-- Branch protection on `master` cannot be enforced: the repository is private on a free GitHub plan, where rulesets
-  and branch protection rules are not enforced. The rule is followed manually: changes go to `master` only through
-  a pull request, merged after `static-checks` and `smoke` pass and after one approval. After moving to a paid plan,
-  set up a ruleset for the default branch with these required checks and one approval.
+- Run `npm run lint` and `npm run typecheck` before every commit; the same checks run on every pull request.
+- Retries: 0 locally, 1 in CI (`CI` environment variable). Videos are recorded only in CI.
+- The test instance is the only environment and it is shared. Do not run the whole suites over and over;
+  run the spec you are working on.
 
 ## Tags
+Suites are selected by tags with `@cypress/grep`.
+
 | Tag | Meaning |
 |---|---|
 | `@smoke` | the most important checks; every smoke test is also `@regression` |
@@ -98,11 +76,92 @@ default branch.
 | `@e2e` | long end-to-end flow (e.g. whole purchase); always also `@regression` |
 | `@quarantine` | unstable test; excluded from all other suites |
 
+```ts
+it('Registered customer signs in with valid credentials', { tags: ['@smoke', '@regression'] }, () => {
+```
+
+Write the tags literally in the test: with `grepFilterSpecs` the plugin reads them from the source code.
+
 Quarantine (details in the strategy, CI/CD design, part 3): a test that was flaky at least 2× in the last 10 runs
 of its suite gets the tag `@quarantine` in addition to its other tags (e.g. `{ tags: ['@regression', '@quarantine'] }`)
 and runs only in the nightly quarantine job. A smoke test is fixed first instead, so the critical scenario keeps
 its coverage. The tag is removed after the cause is fixed and the test passed 10 runs in a row without a retry
 (`attempts: 1` in `run-summary.json` of the quarantine job). Never use `.skip` instead.
+
+## CI/CD (GitHub Actions)
+| Workflow | Trigger | What it runs |
+|---|---|---|
+| `pr-checks.yml` | every pull request into `master` | job `static-checks` (lint, type check), then job `smoke` (`@smoke`) |
+| `smoke.yml` | manually (`workflow_dispatch`) | `@smoke`, Allure report, Teams notification on failure |
+| `nightly.yml` | every night at 2:20 UTC (`'20 2 * * *'`); also manually | job `regression`: `@regression` without `@quarantine`, Allure report with history, Teams notification on failure; then job `quarantine`: `@quarantine`, never blocks |
+| `release.yml` | manually (`workflow_dispatch`) before a release | `@regression` without `@quarantine`, Allure report, Teams notification on failure |
+
+Running a workflow manually: Actions → Smoke / Nightly regression / Release verification → Run workflow, optionally
+fill in the application version (empty = `unknown`). The run name contains the suite, the environment and the version.
+
+- Quarantine job (`nightly.yml`): runs after the regression (not in parallel, to keep the load on the shared instance
+  low) with `continue-on-error`, so a failure never blocks and sends no Teams message. Its report shows whether
+  a quarantined test is stable again. Without any `@quarantine` test the job runs no tests.
+- Branch protection on `master` cannot be enforced: the repository is private on a free GitHub plan, where rulesets
+  and branch protection rules are not enforced. The rule is followed manually: changes go to `master` only through
+  a pull request, merged after `static-checks` and `smoke` pass and after one approval. After moving to a paid plan,
+  set up a ruleset for the default branch with these required checks and one approval.
+
+## Reporting and artefacts
+Locally: run a suite, then `npm run report` and `npm run report:open`. Results are written to `allure-results/`,
+the report to `allure-report/`; both are generated and not committed.
+
+| Workflow | Artefact | When | Content |
+|---|---|---|---|
+| `pr-checks.yml` | – | – | log only; flaky tests in the job summary |
+| `smoke.yml` | `smoke-report` | always | Allure report + `run-summary.json` |
+| `smoke.yml` | `smoke-screenshots-videos` | only on failure | `cypress/screenshots/`, `cypress/videos/` |
+| `nightly.yml` | `nightly-report` | always | Allure report (with history) + `run-summary.json` |
+| `nightly.yml` | `nightly-screenshots-videos` | only on failure | screenshots and videos |
+| `nightly.yml` | `nightly-quarantine-report` | always | Allure report + `run-summary.json` of the quarantine job |
+| `release.yml` | `release-report` | always | Allure report + `run-summary.json` |
+| `release.yml` | `release-screenshots-videos` | only on failure | screenshots and videos |
+
+All artefacts are kept for 30 days (`retention-days: 30`). Download an artefact from the run page and open it
+with `npx allure open allure-report`.
+
+- The Allure report shows the environment, suite, application version, branch, commit and run link
+  (`environmentInfo` in `cypress.config.ts`).
+- Screenshots are taken on failure. Videos are recorded only in CI; the `after:spec` hook deletes the video of
+  a spec without a failure.
+- `run-summary.json` lists every test (spec, title, state, attempts, flaky flag, duration); the `after:spec` hook
+  writes it. A test that passed only on a retry is flaky; flaky tests are also written to the GitHub Actions
+  job summary. The flaky rate and the quarantine criterion are counted from the nightly `run-summary.json` files.
+- Allure history and trends are kept only for the nightly regression (`.allure/history.jsonl` in `actions/cache`);
+  a cache unused for 7 days is deleted by GitHub and the history starts again.
+- Teams: on failure the workflow posts an Adaptive Card (suite, environment, version, failed and flaky counts,
+  link to the run) to `TEAMS_WEBHOOK_URL`. The payload is meant for a webhook created with the Teams Workflows app;
+  a legacy Office 365 connector needs a different format. Without the secret the step is skipped.
+
+Triage (strategy, framework structure, part 4, and CI/CD design, part 3):
+- QA analyses every failure within 1 working day and records it as a GitHub Issue in this repository with
+  a cause label `cause:app`, `cause:test`, `cause:data` or `cause:env` and a link to the run. A repeated failure
+  with the same cause is added as a comment to the existing issue.
+- A confirmed application bug also gets the label `bug` (until the development team's tracker is available).
+- A flaky test gets the label `flaky` (date and time found, cause, who handled it); the QA Automation Lead
+  analyses it within 2 working days.
+
+## Credentials and sensitive data
+- Secrets (API key, e-mail and password of the dedicated account, Teams webhook URL) are only in `.env` (locally)
+  and in GitHub Secrets (CI), never in the code, the configuration or artefacts. Workflows use them only as
+  `${{ secrets.NAME }}` and pass them to Cypress as `CYPRESS_*` variables.
+- In Cypress the secrets are only in `env` (without the `CYPRESS_` prefix) and are read with
+  `cy.env(['API_KEY'], { log: false })`. Public values (`apiUrl`, `language`, grep tags) are in `expose`
+  and are read with `Cypress.expose('apiUrl')`. Never put a secret into `expose`.
+- Every command that works with a sensitive value uses `{ log: false }`, so the value does not get into the
+  command log, screenshots, videos or the Allure report (e.g. typing the password, reading the e-mail of the
+  dedicated account, the API request).
+- GitHub masks secrets only in the log, not in files (screenshots, videos, reports).
+- The repository is private (QA and developers only). The report is not published (not even on GitHub Pages);
+  the release manager gets only the summary in Teams.
+- Verified on 2026-12-11 (local smoke run): no secret value, `Authorization` header or typed credential appears
+  in `allure-results/` or `allure-report/`. Repeat the check after changing the Allure integration, logging of
+  commands or the handling of secrets.
 
 ## Project structure
 ```
@@ -115,9 +174,13 @@ cypress/
   clients/          API clients (endpoints, authentication, data format)
   utils/            general helpers (e.g. run-summary.ts for the after:spec hook)
   support/e2e.ts    plugin registration (@cypress/grep, Allure) and global setup
+docs/               test automation strategy (source of truth)
+.github/workflows/  pr-checks.yml, smoke.yml, nightly.yml, release.yml
 cypress.config.ts   Cypress settings, expose values, hooks (before:run, after:spec)
 allurerc.mjs        Allure Report 3 settings
 eslint.config.mjs   lint rules
+CLAUDE.md           instructions for the AI coding assistant
+.claude/            AI coding assistant settings (settings.json; settings.local.json is not committed)
 ```
 Generated and not committed: `node_modules/`, `allure-results/`, `allure-report/`, `.allure/`,
 `run-summary.json`, `cypress/screenshots/`, `cypress/videos/`, `.env`.
@@ -152,72 +215,81 @@ Elements that use a temporary CSS selector and need a `data-testid`:
 | ProductDetailPage | discount percent | `body#product .product-prices .discount-percentage` |
 | ShoppingCartPage | cart line of a product | `body#cart .cart-items .cart-item:has([data-id-product="<id>"])` |
 | ShoppingCartPage | unit price / line total / quantity in a cart line | `.current-price .price` / `.product-line-actions .product-price` / `.js-cart-line-product-quantity` |
+| ShoppingCartPage | subtotal of the products | `#cart-subtotal-products .value` |
 | ShoppingCartPage | "Proceed to checkout" link (its URL depends on the language) | `body#cart .cart-detailed-actions a.btn-primary` |
+| ShoppingCartPage | combination of a cart line (read from its remove link) | `body#cart .cart-items .cart-item [data-id-product="<id>"][data-id-product-attribute]` |
+| PersonalInformationPage, AddressPage, ShippingMethodPage, PaymentPage | current checkout step (state class on the step container) | `#checkout-personal-information-step.-current`, `#checkout-addresses-step.-current`, `#checkout-delivery-step.-current`, `#checkout-payment-step.-current` |
 | PaymentPage | shipping price in the checkout cart summary | `#js-checkout-summary #cart-subtotal-shipping span.value` |
 | PaymentPage | total in the checkout cart summary | `#js-checkout-summary .cart-summary-totals .cart-total .value` |
 | SearchResultsPage | search result of a product | `body#search #js-product-list .js-product-miniature[data-id-product="<id>"]` |
 | SearchResultsPage | link to the product detail in a search result | `.product-title a` |
-| ShoppingCartPage | combination of a cart line (read from its remove link) | `body#cart .cart-items .cart-item [data-id-product="<id>"][data-id-product-attribute]` |
 
-## Price tests: data sources and deviations
-- Expected prices are calculated by `calculateExpectedPrice()` (`cypress/utils/price.ts`), independently of the shop:
-  (base price + combination impact) × (1 + tax) × (1 − discount) × conversion rate × quantity, rounded to the
-  currency precision only at the end. The shop rounds the cart line total, not the unit price (verified:
-  CZK 23.1352 × 2 = 46.27, not 23.14 × 2 = 46.28).
-- A product without combinations has no `id_default_combination` in `products/{id}` (the list output shows 0);
-  the client treats a missing value as 0.
-- From the Webservice API (read-only key): base price (`products`), price impact of the default combination
-  (`combinations`), currency id, conversion rate and precision (`currencies`).
-- The read-only key has no access to `specific_prices`, `taxes` and `tax_rule_groups` (401). The discount percent
-  and the tax rate are therefore manually verified values in `cypress/data/discount-data.json`; check them when
-  the shop's discounts or taxes change.
-- `ShoppingCartPage` finds a cart line by product id (`data-id-product`), not by the product title
-  (`getItemPrice(productId)`), because the title is a text that may differ by language.
+## Test data
+Values calculated by the shop are read from the Webservice API during the run; the other values are manually
+verified in `cypress/data/`. Check them when the shop's data change (a typical `cause:data` failure).
 
-## Purchase process: data sources and deviations
-- The checkout runs as a guest (`checkoutReadyFixture`) with a unique e-mail from `buildUniqueCustomer()` and
-  without a password, so no customer account is created. Guests and their addresses cannot be cleaned up.
-- The order cannot be completed: the shop has no payment method. The test ends at the payment step and
-  deliberately does not verify the message about the missing payment method.
-- From the Webservice API (read-only key): product price inputs (as in the price tests), carrier id
-  (`carriers`: "My carrier" = 2) and country id (`countries`: Czechia = 16, postal code format `NNN NN`).
-- The read-only key has no access to `deliveries`, `price_ranges`, `weight_ranges`, `zones` and `configurations`
-  (401), so the shipping price cannot be calculated from the API. The shipping price (tax included, CZK) is
-  a manually verified value in `cypress/data/checkout-data.json`; check it when the carrier's prices change.
-- Deviations from the strategy's list of page objects: `PaymentPage.getNoPaymentMethodMessage()` is not
-  implemented (the message must not be verified); the shipping price is read by `PaymentPage.getShippingPrice()`
-  from the cart summary on the payment step (not by `ShippingMethodPage.getShippingPrice()`), because that page
-  is loaded with the confirmed carrier, while the summary on the shipping step is refreshed asynchronously.
+| Source | Values | Check when |
+|---|---|---|
+| API (during the run) | base price, combination price impact, currency id / rate / precision, variant combination id and stock | – |
+| `discount-data.json` | tax rate, discount percent per product (the key has no access to `specific_prices`, `taxes`) | discounts or taxes change |
+| `checkout-data.json` | shipping price of "My carrier" (CZK, tax included; no access to `deliveries`), carrier and country id, address | carrier prices change |
+| `product-data.json` | search queries and expected product ids | catalogue changes |
+| `product-detail-data.json` | product id, size and color attribute value ids | product attributes change |
+| `currency-data.json`, `user-data.json` | tested currencies; name and e-mail domain of new customers | currencies change |
 
-## Search and product variants: data sources and deviations
-- Search runs through the search field in the header (`HeaderComponent.searchFor()`), like a customer. The form
-  leads to a language-dependent URL (`/en/search`, `/cs/vyhledavani`); the language-independent
-  `index.php?controller=search&s=...` loses the query on redirect and always shows no results.
-- Queries and expected product ids are manually verified values in `cypress/data/product-data.json`
-  (the query is the product name). Results are matched by product id (`data-id-product`), not by the title.
-- Variants are selected by attribute value ids (`cypress/data/product-detail-data.json`: size `group[1]`,
-  color `group[2]` on the product page), not by their texts. The `label` field is used only in the test name.
-- From the Webservice API (read-only key): the expected combination id (`combinations` filtered by product,
-  matched by its attribute values) and its stock (`stock_availables`). The variant test checks the stock as
-  a precondition (an out-of-stock variant cannot be added to the cart).
-- After a size or color change the shop re-renders the variants (AJAX refresh). The page object waits for the
-  `selected` / `checked` attribute that only the re-rendered form has, not for the request: choosing an already
-  selected color (e.g. White) sends no request.
-- Deviations from the strategy's list of page objects: `SearchResultsPage.getProductIds()` and
-  `clickProduct(productId)` instead of `getProductTitles()` and `clickProduct(productTitle)` (the title is
-  a text in the app language); `selectSize(sizeId)` / `selectColor(colorId)` take attribute value ids;
-  `selectDimension()`, `getNumberOfResults()` and `HomePage.getProductTitles()` / `clickProduct()` are not
-  implemented (no test needs them yet). `productInCartFixture` is not used by the variant test: adding the selected
-  variant to the cart is the verified behaviour.
+## Deviations from the strategy
+
+### Implementation
+- `nightly.yml` can also be started manually (`workflow_dispatch`), so the workflow can be verified right after
+  merge and a run can be repeated after an outage.
+- `smoke.yml`, `nightly.yml` and `release.yml` all use the one `TEAMS_WEBHOOK_URL`, so all messages go to one channel.
+  The strategy names separate channels (smoke: QA + Devs, nightly: QA, release: Release); a webhook posts to one
+  channel only, so this needs one secret per channel (future change of the strategy, workflows and `.env.example`).
+- Branch protection cannot be enforced on the free GitHub plan (see CI/CD); the merge rule is followed manually.
+- The browser (Chrome) is set by `--browser chrome` in the npm scripts, not in `cypress.config.ts`
+  (Cypress cannot set the browser in its configuration).
+- The shipping price is a manually verified value (`checkout-data.json`), not read from the API (no access, see
+  Test data).
+- Search goes through the search field in the header and leads to a language-dependent URL (`/en/search`):
+  the language-independent `index.php?controller=search&s=...` loses the query on redirect.
+
+### Page objects, components and fixtures
+Methods of the strategy's list (framework structure, part 2) that are not implemented yet, because no test needs them:
+
+| Page / component | Not implemented | Implemented differently |
+|---|---|---|
+| all pages | `getTitle()` | – |
+| LoginPage | `clickForgotPassword()`, `getErrorMessage()` | – |
+| HomePage | `getProductTitles()`, `clickProduct(productTitle)` | – |
+| SearchResultsPage | `getProductTitles()`, `getNumberOfResults()` | `getProductIds()` and `clickProduct(productId)`: the title is a text in the app language |
+| ProductDetailPage | `selectDimension()` | `selectSize(sizeId)` / `selectColor(colorId)` take attribute value ids; extra `getProductId()` |
+| ShoppingCartPage | `getProductTitles()`, `getDimension()`, `getShippingPrice()`, `getTotalPrice()`, `getCartItemCount()`, `setQuantity()`, `removeProduct()`, `clickContinueShopping()` | extra `getCombinationIds(productId)` |
+| AddressPage | `selectState()`, `typeCompany()`, `typeAddressComplement()`, `typePhone()`, `setUseForInvoice()` | `selectCountry(countryId)` takes the country id |
+| ShippingMethodPage | `getShippingPrice()` | read by `PaymentPage.getShippingPrice()`: the summary on the shipping step is refreshed asynchronously |
+| PaymentPage | `getNoPaymentMethodMessage()` (the message must not be verified) | extra `getShippingPrice()` |
+| HeaderComponent | `getSelectedLanguage()`, `clickCart()`, `getCartItemCount()`, `clickClothesCategory()`, `clickAccessoriesCategory()`, `clickArtCategory()` | `selectCurrency(currencyId)` takes the currency id from the API |
+| ShoppingCartModalComponent | the whole component | – |
+| CustomerFormComponent | `selectSocialTitle()`, `typeBirthdate()`, `setPartnersOffer()`, `setNewsletter()`, `getSocialTitle()`, `getBirthdate()` | extra `clickSave()` |
+
+- `loggedInCustomerFixture` exists, but no test uses it yet (the login test verifies the sign-in itself, so it
+  cannot use the fixture).
+- `productInCartFixture` is not used by the variant test: adding the selected variant to the cart is the verified
+  behaviour.
+
+### Scenarios not automated yet (planned in phase 8)
+- removing a product from the cart (strategy, decision 2),
+- negative login scenarios (strategy, part 3, risk area 3; CI/CD design, part 1),
+- checkout with more products and other carriers, e.g. pickup in store (CI/CD design, part 1),
+- the cart modal after adding a product (`ShoppingCartModalComponent`).
 
 ## Risk area coverage
-| # | Risk area | Automated scenario | Suite |
-|---|---|---|---|
-| 1 | Purchase process | guest goes through checkout (personal data, address, "My carrier") to the payment step; cart line total, subtotal, shipping price and total are verified (`checkout.cy.ts`); the order is not completed (no payment method) | `@smoke` + `@regression` + `@e2e` |
-| 2 | Price, discounts and currency | discounted product shows the expected price after switching the currency, 3 products × 3 currencies (`product-price.cy.ts`; product 1 in EUR is the smoke test); discount percent (`product-price.cy.ts`); cart price of 2 pieces in each currency (`cart-price.cy.ts`); availability and format of the API price resources (`api/price-resources.cy.ts`) | `@smoke` + `@regression` (1 test); `@regression` |
-| 3 | Login and registration | registered customer signs in (`login.cy.ts`); new customer registers with a unique e-mail (`registration.cy.ts`) | `@smoke` + `@regression`; `@regression` |
-| 4 | Search and catalogue | search by product name shows the product in the results, and the result opens its detail, 2 products (`search.cy.ts`) | `@regression` |
-| 5 | Product detail and variants | selecting size and color adds the matching variant (combination id from the API) to the cart, 2 variants (`product-variant.cy.ts`); availability and format of the API variant resources (`api/variant-resources.cy.ts`) | `@regression` |
+| # | Risk area | Automated scenario | Suite | Not automated yet |
+|---|---|---|---|---|
+| 1 | Purchase process | guest goes through checkout (personal data, address, "My carrier") to the payment step; cart line total, subtotal, shipping price and total are verified (`checkout.cy.ts`); the order is not completed (no payment method) | `@smoke` + `@regression` + `@e2e` | other products and carriers; removing a product from the cart; cart modal |
+| 2 | Price, discounts and currency | discounted product shows the expected price after switching the currency, 3 products × 3 currencies (`product-price.cy.ts`; product 1 in EUR is the smoke test); discount percent (`product-price.cy.ts`); cart price of 2 pieces in each currency (`cart-price.cy.ts`); availability and format of the API price resources (`api/price-resources.cy.ts`) | `@smoke` + `@regression` (1 test); `@regression` | – |
+| 3 | Login and registration | registered customer signs in (`login.cy.ts`); new customer registers with a unique e-mail (`registration.cy.ts`) | `@smoke` + `@regression`; `@regression` | negative login scenarios |
+| 4 | Search and catalogue | search by product name shows the product in the results, and the result opens its detail, 2 products (`search.cy.ts`) | `@regression` | – |
+| 5 | Product detail and variants | selecting size and color adds the matching variant (combination id from the API) to the cart, 2 variants (`product-variant.cy.ts`); availability and format of the API variant resources (`api/variant-resources.cy.ts`) | `@regression` | – |
 
 ## Release summary template (for the release manager)
 After the release verification (`release.yml`) the QA Automation Lead writes the summary from the Allure report
@@ -237,7 +309,8 @@ Manual and exploratory testing: <result, areas covered, link to notes>
 
 Not verified:
 - order completion and payment (the shop has no payment method; checkout is verified up to the payment step)
-- <risk areas without automated scenario, if any>
+- scenarios not automated yet: removing a product from the cart, negative login, checkout with other products
+  and carriers, cart modal (until they are added)
 - layout, visual details, translations and content (manual / exploratory only)
 - production environment (only the test instance is verified)
 
