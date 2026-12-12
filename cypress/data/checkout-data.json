@@ -1,13 +1,37 @@
 {
-  "productId": 1,
-  "quantity": 1,
   "currency": "CZK",
-  "carrierId": 2,
-  "shippingPrice": 8.47,
   "address": {
     "countryId": 16,
     "address": "Testovaci 1",
     "postalCode": "110 00",
     "city": "Praha"
+  },
+  "scenarios": [
+    {
+      "label": "product 1, My carrier",
+      "products": [{ "productId": 1, "quantity": 1 }],
+      "carrierId": 2,
+      "shippingPrice": 8.47
+    },
+    {
+      "label": "product 1, pickup in store",
+      "products": [{ "productId": 1, "quantity": 1 }],
+      "carrierId": 1,
+      "shippingPrice": 0
+    },
+    {
+      "label": "products 1 and 6, My carrier",
+      "products": [
+        { "productId": 1, "quantity": 1 },
+        { "productId": 6, "quantity": 1 }
+      ],
+      "carrierId": 2,
+      "shippingPrice": 8.47
+    }
+  ],
+  "cart": {
+    "modalProduct": { "productId": 1, "quantity": 2 },
+    "removedProductId": 1,
+    "remainingProductId": 6
   }
 }

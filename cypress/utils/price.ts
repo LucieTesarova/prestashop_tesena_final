@@ -20,18 +20,26 @@ export interface PriceCalculation {
  * (base price + combination impact) x (1 + tax) x (1 - discount) x conversion rate x quantity,
  * rounded only at the end.
  */
-export function calculateExpectedPrice({
+export function calculateExpectedPrice({ precision, ...calculation }: PriceCalculation) {
+  return roundPrice(calculateUnroundedPrice(calculation), precision);
+}
+
+/**
+ * The same price before rounding. The shop rounds the cart total only once, from the unrounded prices of all
+ * lines, while the subtotal is the sum of the rounded lines (e.g. CZK 23.1352 + 14.399 = 37.53 total vs.
+ * 23.14 + 14.40 = 37.54 subtotal).
+ */
+export function calculateUnroundedPrice({
   basePrice,
   combinationImpact,
   taxRatePercent,
   discountPercent,
   conversionRate,
-  precision,
   quantity = 1,
-}: PriceCalculation) {
+}: Omit<PriceCalculation, 'precision'>) {
   const unitPrice =
     (basePrice + combinationImpact) * (1 + taxRatePercent / 100) * (1 - discountPercent / 100) * conversionRate;
-  return roundPrice(unitPrice * quantity, precision);
+  return unitPrice * quantity;
 }
 
 /** Rounds half up to the given number of decimals (toFixed first removes floating point noise such as 1.0049999). */

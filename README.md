@@ -207,6 +207,7 @@ Elements that use a temporary CSS selector and need a `data-testid`:
 |---|---|---|
 | HeaderComponent | "Sign in" link | `#_desktop_user_info .user-info a` |
 | LoginPage | "Forgot your password?" link (not used yet) | `.forgot-password a` |
+| LoginPage | error after a rejected sign-in | `#content .login-form .help-block .alert-danger` |
 | all pages | page heading (not used yet) | `#main .page-header h1` |
 | HeaderComponent | currency links (identified only by `id_currency` in their URL) | `#_desktop_currency_selector a[href$="id_currency=<id>"]` |
 | HeaderComponent | selected currency in the dropdown | `#_desktop_currency_selector li.current a[...]` |
@@ -218,6 +219,7 @@ Elements that use a temporary CSS selector and need a `data-testid`:
 | ShoppingCartPage | subtotal of the products | `#cart-subtotal-products .value` |
 | ShoppingCartPage | "Proceed to checkout" link (its URL depends on the language) | `body#cart .cart-detailed-actions a.btn-primary` |
 | ShoppingCartPage | combination of a cart line (read from its remove link) | `body#cart .cart-items .cart-item [data-id-product="<id>"][data-id-product-attribute]` |
+| ShoppingCartModalComponent | unit price / quantity / number of items in the cart / subtotal | `#blockcart-modal .product-price` / `.product-quantity strong` / `.cart-products-count` / `.subtotal.value` |
 | PersonalInformationPage, AddressPage, ShippingMethodPage, PaymentPage | current checkout step (state class on the step container) | `#checkout-personal-information-step.-current`, `#checkout-addresses-step.-current`, `#checkout-delivery-step.-current`, `#checkout-payment-step.-current` |
 | PaymentPage | shipping price in the checkout cart summary | `#js-checkout-summary #cart-subtotal-shipping span.value` |
 | PaymentPage | total in the checkout cart summary | `#js-checkout-summary .cart-summary-totals .cart-total .value` |
@@ -232,7 +234,7 @@ verified in `cypress/data/`. Check them when the shop's data change (a typical `
 |---|---|---|
 | API (during the run) | base price, combination price impact, currency id / rate / precision, variant combination id and stock | – |
 | `discount-data.json` | tax rate, discount percent per product (the key has no access to `specific_prices`, `taxes`) | discounts or taxes change |
-| `checkout-data.json` | shipping price of "My carrier" (CZK, tax included; no access to `deliveries`), carrier and country id, address | carrier prices change |
+| `checkout-data.json` | checkout scenarios: products, carrier id and its shipping price (CZK, tax included; no access to `deliveries`); country id and address; products of the cart tests (modal, removal) | carrier prices or availability change |
 | `product-data.json` | search queries and expected product ids | catalogue changes |
 | `product-detail-data.json` | product id, size and color attribute value ids | product attributes change |
 | `currency-data.json`, `user-data.json` | tested currencies; name and e-mail domain of new customers | currencies change |
@@ -250,6 +252,20 @@ verified in `cypress/data/`. Check them when the shop's data change (a typical `
   (Cypress cannot set the browser in its configuration).
 - The shipping price is a manually verified value (`checkout-data.json`), not read from the API (no access, see
   Test data).
+- `checkoutReadyFixture` takes a list of products (`products: [{ productId, quantity }]`), so a checkout scenario
+  can have more products in the cart.
+- Rounding of the cart (finding for developers, verified on 2026-12-12): the subtotal is the sum of the rounded
+  line totals, but the total is rounded only once from the unrounded prices and the shipping. With products 1 and 6
+  in CZK the cart shows subtotal 37.54 and, with free shipping, total 37.53 (23.1352 + 14.399 = 37.5342), so
+  subtotal + shipping differs from the total by 0.01. The checkout test expects the shop's behaviour
+  (`calculateUnroundedPrice()` in `cypress/utils/price.ts`); if the rounding is changed, the test must be changed too.
+- Quarantine (since 2026-12-12): the checkout scenario "products 1 and 6, My carrier" (`QUARANTINED_SCENARIOS`
+  in `checkout.cy.ts`) failed 2 of about 7 runs: right after the country is changed and the address form is
+  reloaded, `#field-address1` has the `disabled` attribute when typing starts (Cypress: "cy.type() failed because
+  it targeted a disabled element"). Known so far: no script of the checkout page and no address form returned by
+  the server sets `disabled` on the field; waiting for `#field-address1:enabled` after the reload did not help;
+  the form is inserted twice right after the reload. The other checkout scenarios go through the same step and
+  have not failed. To be analysed by the QA Automation Lead (GitHub Issue with the label `flaky`).
 - Search goes through the search field in the header and leads to a language-dependent URL (`/en/search`):
   the language-independent `index.php?controller=search&s=...` loses the query on redirect.
 
@@ -259,35 +275,34 @@ Methods of the strategy's list (framework structure, part 2) that are not implem
 | Page / component | Not implemented | Implemented differently |
 |---|---|---|
 | all pages | `getTitle()` | – |
-| LoginPage | `clickForgotPassword()`, `getErrorMessage()` | – |
+| LoginPage | `clickForgotPassword()` | extra `loginWithInvalidCredentials(email, password)` (stays on the login page) and `header` |
 | HomePage | `getProductTitles()`, `clickProduct(productTitle)` | – |
 | SearchResultsPage | `getProductTitles()`, `getNumberOfResults()` | `getProductIds()` and `clickProduct(productId)`: the title is a text in the app language |
 | ProductDetailPage | `selectDimension()` | `selectSize(sizeId)` / `selectColor(colorId)` take attribute value ids; extra `getProductId()` |
-| ShoppingCartPage | `getProductTitles()`, `getDimension()`, `getShippingPrice()`, `getTotalPrice()`, `getCartItemCount()`, `setQuantity()`, `removeProduct()`, `clickContinueShopping()` | extra `getCombinationIds(productId)` |
+| ShoppingCartPage | `getProductTitles()`, `getDimension()`, `getShippingPrice()`, `getTotalPrice()`, `getCartItemCount()`, `setQuantity()`, `clickContinueShopping()` | `getProductIds()` instead of `getProductTitles()`: the title is a text in the app language; extra `getCombinationIds(productId)` |
 | AddressPage | `selectState()`, `typeCompany()`, `typeAddressComplement()`, `typePhone()`, `setUseForInvoice()` | `selectCountry(countryId)` takes the country id |
 | ShippingMethodPage | `getShippingPrice()` | read by `PaymentPage.getShippingPrice()`: the summary on the shipping step is refreshed asynchronously |
 | PaymentPage | `getNoPaymentMethodMessage()` (the message must not be verified) | extra `getShippingPrice()` |
-| HeaderComponent | `getSelectedLanguage()`, `clickCart()`, `getCartItemCount()`, `clickClothesCategory()`, `clickAccessoriesCategory()`, `clickArtCategory()` | `selectCurrency(currencyId)` takes the currency id from the API |
-| ShoppingCartModalComponent | the whole component | – |
+| HeaderComponent | `getSelectedLanguage()`, `clickCart()`, `getCartItemCount()`, `clickClothesCategory()`, `clickAccessoriesCategory()`, `clickArtCategory()` | `selectCurrency(currencyId)` takes the currency id from the API; extra `isCustomerSignedIn()` (from the shop's JavaScript object) |
+| ShoppingCartModalComponent | `getTitle()`, `getProductTitle()`, `getSize()`, `getColor()` (texts in the app language), `getDimension()`, `getShippingPrice()` (a text until the address is known), `getTotalPrice()`, `clickProceedToCheckout()`, `clickContinueShopping()` | available as `ProductDetailPage.cartModal`; extra `waitForComponent()` |
 | CustomerFormComponent | `selectSocialTitle()`, `typeBirthdate()`, `setPartnersOffer()`, `setNewsletter()`, `getSocialTitle()`, `getBirthdate()` | extra `clickSave()` |
 
-- `loggedInCustomerFixture` exists, but no test uses it yet (the login test verifies the sign-in itself, so it
-  cannot use the fixture).
+- `loggedInCustomerFixture` exists, but no test uses it yet: the login tests verify the sign-in (or the signed-out
+  state) themselves, and the cart and checkout tests change the cart (checkout also the addresses), which must
+  never happen to the dedicated account.
 - `productInCartFixture` is not used by the variant test: adding the selected variant to the cart is the verified
   behaviour.
 
-### Scenarios not automated yet (planned in phase 8)
-- removing a product from the cart (strategy, decision 2),
-- negative login scenarios (strategy, part 3, risk area 3; CI/CD design, part 1),
-- checkout with more products and other carriers, e.g. pickup in store (CI/CD design, part 1),
-- the cart modal after adding a product (`ShoppingCartModalComponent`).
+### Scenarios not automated yet
+- negative login cases with empty fields, a malformed e-mail or a too short password are deliberately not
+  automated: the browser's HTML5 validation stops the form, nothing is sent to the shop.
 
 ## Risk area coverage
 | # | Risk area | Automated scenario | Suite | Not automated yet |
 |---|---|---|---|---|
-| 1 | Purchase process | guest goes through checkout (personal data, address, "My carrier") to the payment step; cart line total, subtotal, shipping price and total are verified (`checkout.cy.ts`); the order is not completed (no payment method) | `@smoke` + `@regression` + `@e2e` | other products and carriers; removing a product from the cart; cart modal |
+| 1 | Purchase process | guest goes through checkout (personal data, address, "My carrier" or "Click and collect" pickup in store; one product, or products 1 and 6 in `@quarantine`) to the payment step; cart line total, subtotal, shipping price and total are verified (`checkout.cy.ts`); the order is not completed (no payment method); the cart modal shows the unit price, quantity, number of items and subtotal after adding a product, removing one of two products leaves the other one and its subtotal (`cart.cy.ts`) | `@smoke` + `@regression` + `@e2e`; `@regression` | – |
 | 2 | Price, discounts and currency | discounted product shows the expected price after switching the currency, 3 products × 3 currencies (`product-price.cy.ts`; product 1 in EUR is the smoke test); discount percent (`product-price.cy.ts`); cart price of 2 pieces in each currency (`cart-price.cy.ts`); availability and format of the API price resources (`api/price-resources.cy.ts`) | `@smoke` + `@regression` (1 test); `@regression` | – |
-| 3 | Login and registration | registered customer signs in (`login.cy.ts`); new customer registers with a unique e-mail (`registration.cy.ts`) | `@smoke` + `@regression`; `@regression` | negative login scenarios |
+| 3 | Login and registration | registered customer signs in (`login.cy.ts`); a wrong password and an unregistered e-mail leave the customer signed out with an error (`login.cy.ts`); new customer registers with a unique e-mail (`registration.cy.ts`) | `@smoke` + `@regression`; `@regression` | – |
 | 4 | Search and catalogue | search by product name shows the product in the results, and the result opens its detail, 2 products (`search.cy.ts`) | `@regression` | – |
 | 5 | Product detail and variants | selecting size and color adds the matching variant (combination id from the API) to the cart, 2 variants (`product-variant.cy.ts`); availability and format of the API variant resources (`api/variant-resources.cy.ts`) | `@regression` | – |
 
@@ -309,8 +324,6 @@ Manual and exploratory testing: <result, areas covered, link to notes>
 
 Not verified:
 - order completion and payment (the shop has no payment method; checkout is verified up to the payment step)
-- scenarios not automated yet: removing a product from the cart, negative login, checkout with other products
-  and carriers, cart modal (until they are added)
 - layout, visual details, translations and content (manual / exploratory only)
 - production environment (only the test instance is verified)
 
