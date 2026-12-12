@@ -111,6 +111,12 @@ describe('Purchase process', () => {
     },
   );
 
+  // TEMPORARY (branch test/pipeline-failure-check, never merge): fails on the first attempt and passes on the retry,
+  // so the pipeline marks it as flaky (job summary, run-summary.json, Allure, Teams count).
+  it('TEMP pipeline check: passes only on retry', { tags: ['@smoke', '@regression'] }, () => {
+    expect(Cypress.currentRetry, 'attempt').to.be.greaterThan(0);
+  });
+
   regressionScenarios.forEach((scenario) => {
     const tags = QUARANTINED_SCENARIOS.includes(scenario.label)
       ? ['@regression', '@e2e', '@quarantine']

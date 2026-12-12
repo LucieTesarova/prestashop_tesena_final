@@ -11,7 +11,7 @@
       "label": "product 1, My carrier",
       "products": [{ "productId": 1, "quantity": 1 }],
       "carrierId": 2,
-      "shippingPrice": 8.47
+      "shippingPrice": 9.99
     },
     {
       "label": "product 1, pickup in store",
