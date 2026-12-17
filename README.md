@@ -122,8 +122,8 @@ the report to `allure-report/`; both are generated and not committed.
 | `release.yml` | `release-report` | always | Allure report + `run-summary.json` |
 | `release.yml` | `release-screenshots-videos` | only on failure | screenshots and videos |
 
-All artefacts are kept for 30 days (`retention-days: 30`). Download an artefact from the run page and open it
-with `npx allure open allure-report`.
+All artefacts are kept for 30 days (`retention-days: 30`). How to open a downloaded report: see
+[Opening a report from a run](#opening-a-report-from-a-run).
 
 - The Allure report shows the environment, suite, application version, branch, commit and run link
   (`environmentInfo` in `cypress.config.ts`).
@@ -136,7 +136,14 @@ with `npx allure open allure-report`.
   a cache unused for 7 days is deleted by GitHub and the history starts again.
 - Teams: on failure the workflow posts an Adaptive Card (suite, environment, version, failed and flaky counts,
   link to the run) to `TEAMS_WEBHOOK_URL`. The payload is meant for a webhook created with the Teams Workflows app;
-  a legacy Office 365 connector needs a different format. Without the secret the step is skipped.
+  a legacy Office 365 connector needs a different format. Without the secret the step is skipped. The secret is
+  not set at the moment (see Deviations from the strategy).
+- Verified on 2026-12-17 (smoke run on a temporary, unmerged branch with a deliberately failing test and a test
+  that passed only on a retry): the job failed; the artefact `smoke-screenshots-videos` contained the screenshots
+  of the failed attempts and only the video of the failed spec (the videos of the other specs were deleted by the
+  `after:spec` hook); `smoke-report` with the Allure report and `run-summary.json` was uploaded; the flaky test was
+  listed in the job summary; the Teams step ran and posted the card to the webhook. Repeat the check after changing
+  the workflows, the `after:spec` hook or the Allure integration.
 
 Triage (strategy, framework structure, part 4, and CI/CD design, part 3):
 - QA analyses every failure within 1 working day and records it as a GitHub Issue in this repository with
@@ -145,6 +152,38 @@ Triage (strategy, framework structure, part 4, and CI/CD design, part 3):
 - A confirmed application bug also gets the label `bug` (until the development team's tracker is available).
 - A flaky test gets the label `flaky` (date and time found, cause, who handled it); the QA Automation Lead
   analyses it within 2 working days.
+
+### Opening a report from a run
+1. Open the run in the Actions tab and download the artefact `*-report` (e.g. `nightly-report`) at the bottom of
+   the run summary. It is a zip file.
+2. Extract it outside the repository (e.g. into `Downloads\nightly-report`); in the repository it would overwrite
+   your local `allure-report/` and `run-summary.json`. The folder contains `allure-report/` and `run-summary.json`.
+3. In a terminal in the root of the repository (Allure is installed there by `npm ci`), run the command with the
+   path to the `allure-report` folder, not to the extracted folder:
+   ```powershell
+   npx allure open "C:\Users\<user>\Downloads\nightly-report\allure-report"
+   ```
+
+## Dashboard
+There is no separate dashboard application: the dashboard consists of the GitHub Actions run list, the Allure
+report and GitHub Issues / GitHub Project (strategy, reporting strategy, part 2).
+
+| What | Where | Data source | Who watches it and when |
+|---|---|---|---|
+| Runs of the suites, run duration, finish time of the nightly run | Actions tab → list of runs | GitHub Actions | QA every morning (nightly finished before 7:00); QA Automation Lead weekly (smoke under 15 min) |
+| Test results, history and trends, flaky / retried tests | Allure report from the artefact `*-report` (see Opening a report from a run) | `allure-results/` of the run; history `.allure/history.jsonl` kept in `actions/cache` (nightly only) | QA every morning from the nightly report |
+| Flaky tests, flaky rate, quarantine criterion | job summary of the run; `run-summary.json` in the artefact `*-report` | `after:spec` hook in `cypress.config.ts` | QA Automation Lead within 2 working days of a new flaky test |
+| Causes of failures, application bugs, flaky evidence | GitHub Issues of this repository | labels `cause:app`, `cause:test`, `cause:data`, `cause:env`, `bug`, `flaky` | QA within 1 working day of a failure; QA Automation Lead monthly (ratio of causes) |
+| Maintenance hours | GitHub Project | manual record of hours on maintenance tasks | QA Automation Lead monthly |
+| Coverage of the 5 risk areas | Risk area coverage (this README) | spec files and their tags | QA Automation Lead on every change of a suite and monthly |
+
+Access:
+- The repository is private: only QA and developers can see runs, artefacts, Issues and the Project.
+- The Allure report is not published anywhere (not even on GitHub Pages); it exists only in the artefacts, which
+  are deleted after 30 days. Allure history is lost when the cache is unused for 7 days.
+- Cypress Cloud is not used (500 test results a month on the free plan, flaky detection only in paid plans).
+- The release manager has no access and needs none: the QA Automation Lead sends the release summary
+  (template below).
 
 ## Credentials and sensitive data
 - Secrets (API key, e-mail and password of the dedicated account, Teams webhook URL) are only in `.env` (locally)
@@ -244,9 +283,16 @@ verified in `cypress/data/`. Check them when the shop's data change (a typical `
 ### Implementation
 - `nightly.yml` can also be started manually (`workflow_dispatch`), so the workflow can be verified right after
   merge and a run can be repeated after an outage.
-- `smoke.yml`, `nightly.yml` and `release.yml` all use the one `TEAMS_WEBHOOK_URL`, so all messages go to one channel.
-  The strategy names separate channels (smoke: QA + Devs, nightly: QA, release: Release); a webhook posts to one
-  channel only, so this needs one secret per channel (future change of the strategy, workflows and `.env.example`).
+- Teams notifications are implemented and verified up to the webhook call (2026-12-17, see Reporting and
+  artefacts), but the Teams tenant does not allow a workflow to be triggered without sign-in ("Anyone"): the
+  webhook answers 401 (OAuth required). The secret `TEAMS_WEBHOOK_URL` is therefore not set and the step is
+  skipped. Until a tenant admin allows it, failed runs are announced by GitHub e-mail notifications
+  (Settings → Notifications → Actions, failed workflows only) to the person who started the run; for the nightly
+  run, to the person who last changed its schedule. The release summary is posted to Teams manually.
+- `smoke.yml`, `nightly.yml` and `release.yml` all use the one `TEAMS_WEBHOOK_URL`, so all messages would go to one
+  channel. The strategy names separate channels (smoke: QA + Devs, nightly: QA, release: Release); a webhook posts
+  to one channel only, so this needs one secret per channel (future change of the strategy, workflows and
+  `.env.example`).
 - Branch protection cannot be enforced on the free GitHub plan (see CI/CD); the merge rule is followed manually.
 - The browser (Chrome) is set by `--browser chrome` in the npm scripts, not in `cypress.config.ts`
   (Cypress cannot set the browser in its configuration).
