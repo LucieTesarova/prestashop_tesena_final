@@ -117,7 +117,7 @@ the report to `allure-report/`; both are generated and not committed.
 | `pr-checks.yml` | – | – | log only; flaky tests in the job summary |
 | `smoke.yml` | `smoke-report` | always | Allure report + `run-summary.json` |
 | `smoke.yml` | `smoke-screenshots-videos` | only on failure | `cypress/screenshots/`, `cypress/videos/` |
-| `nightly.yml` | `nightly-report` | always | Allure report (with history) + `run-summary.json` |
+| `nightly.yml` | `nightly-report` | always | Allure report (with history) + `run-summary.json` + `flaky-stats.json` |
 | `nightly.yml` | `nightly-screenshots-videos` | only on failure | screenshots and videos |
 | `nightly.yml` | `nightly-quarantine-report` | always | Allure report + `run-summary.json` of the quarantine job |
 | `release.yml` | `release-report` | always | Allure report + `run-summary.json` |
@@ -132,7 +132,14 @@ All artefacts are kept for 30 days (`retention-days: 30`). How to open a downloa
   a spec without a failure.
 - `run-summary.json` lists every test (spec, title, state, attempts, flaky flag, duration); the `after:spec` hook
   writes it. A test that passed only on a retry is flaky; flaky tests are also written to the GitHub Actions
-  job summary. The flaky rate and the quarantine criterion are counted from the nightly `run-summary.json` files.
+  job summary.
+- Flaky rate and quarantine candidates (nightly regression only): step `Compute flaky rate` in `nightly.yml`
+  downloads `run-summary.json` from the `nightly-report` artefacts of the last 19 completed nightly runs on
+  `master` (a run without the artefact is skipped) and runs `cypress/utils/flaky-stats.ts`. It counts the flaky
+  rate as flaky test executions / all test executions (passed or failed) in the last 20 runs (limit: under 2 %)
+  and lists tests flaky at least 2× in the last 10 runs. The result is in the job summary and in
+  `flaky-stats.json`; reaching the limit or a quarantine candidate gives a warning, the run does not fail.
+  Locally: `node cypress/utils/flaky-stats.ts run-summary.json [<folder with earlier summaries>]`.
 - Allure history and trends are kept only for the nightly regression (`.allure/history.jsonl` in `actions/cache`);
   a cache unused for 7 days is deleted by GitHub and the history starts again.
 - Teams: on failure the workflow posts an Adaptive Card (suite, environment, version, failed and flaky counts,
@@ -173,7 +180,7 @@ report and GitHub Issues / GitHub Project (strategy, reporting strategy, part 2)
 |---|---|---|---|
 | Runs of the suites, run duration, finish time of the nightly run | Actions tab → list of runs | GitHub Actions | QA every morning (nightly finished before 7:00); QA Automation Lead weekly (smoke under 15 min) |
 | Test results, history and trends, flaky / retried tests | Allure report from the artefact `*-report` (see Opening a report from a run) | `allure-results/` of the run; history `.allure/history.jsonl` kept in `actions/cache` (nightly only) | QA every morning from the nightly report |
-| Flaky tests, flaky rate, quarantine criterion | job summary of the run; `run-summary.json` in the artefact `*-report` | `after:spec` hook in `cypress.config.ts` | QA Automation Lead within 2 working days of a new flaky test |
+| Flaky tests, flaky rate, quarantine criterion | job summary of the run; `run-summary.json` in the artefact `*-report`; flaky rate and quarantine candidates in the nightly job summary and `flaky-stats.json` | `after:spec` hook in `cypress.config.ts`; step `Compute flaky rate` in `nightly.yml` (`cypress/utils/flaky-stats.ts`) | QA Automation Lead within 2 working days of a new flaky test |
 | Causes of failures, application bugs, flaky evidence | GitHub Issues of this repository | labels `cause:app`, `cause:test`, `cause:data`, `cause:env`, `bug`, `flaky` | QA within 1 working day of a failure; QA Automation Lead monthly (ratio of causes) |
 | Maintenance hours | GitHub Project | manual record of hours on maintenance tasks | QA Automation Lead monthly |
 | Coverage of the 5 risk areas | Risk area coverage (this README) | spec files and their tags | QA Automation Lead on every change of a suite and monthly |
@@ -212,7 +219,7 @@ cypress/
   fixtures/         TypeScript functions preparing the initial state (not Cypress JSON fixtures)
   data/             JSON datasets
   clients/          API clients (endpoints, authentication, data format)
-  utils/            general helpers (e.g. run-summary.ts for the after:spec hook)
+  utils/            general helpers (e.g. run-summary.ts for the after:spec hook, flaky-stats.ts for the nightly flaky rate)
   support/e2e.ts    plugin registration (@cypress/grep, Allure) and global setup
 docs/               test automation strategy (source of truth)
 .github/workflows/  pr-checks.yml, smoke.yml, nightly.yml, release.yml
@@ -223,7 +230,7 @@ CLAUDE.md           instructions for the AI coding assistant
 .claude/            AI coding assistant settings (settings.json; settings.local.json is not committed)
 ```
 Generated and not committed: `node_modules/`, `allure-results/`, `allure-report/`, `.allure/`,
-`run-summary.json`, `cypress/screenshots/`, `cypress/videos/`, `.env`.
+`run-summary.json`, `flaky-stats.json`, `cypress/screenshots/`, `cypress/videos/`, `.env`.
 
 ## Team rules (summary)
 Full rules are in the strategy document (framework structure, parts 4 and 5).
