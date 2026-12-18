@@ -1,4 +1,6 @@
-# PR checks of the test repository: static checks (ESLint, tsc) and the smoke suite.
+# PR checks of the test repository: static checks (ESLint, tsc) and the smoke suite without @e2e (npm run test:pr).
+# The checkout (@e2e) is left out: every run creates a guest on the shared instance that cannot be cleaned up;
+# it runs in smoke.yml (after deployment) and in the nightly regression.
 # Required for merge into master. Artefact: the log only (strategy, CI/CD design, part 1);
 # flaky tests appear in the job summary (after:spec hook in cypress.config.ts).
 name: PR checks
@@ -51,8 +53,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run smoke tests
-        run: npm run test:smoke
+      - name: Run smoke tests (without checkout)
+        run: npm run test:pr
         env:
           CYPRESS_API_KEY: ${{ secrets.API_KEY }}
           CYPRESS_CUSTOMER_EMAIL: ${{ secrets.CUSTOMER_EMAIL }}
