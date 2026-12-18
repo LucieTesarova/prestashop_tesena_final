@@ -18,7 +18,7 @@ nebo něco chybí, zeptej se, nedomýšlej.
 ## Příkazy
 Skripty vzniknou ve Fázi 1. Používej tyto názvy:
 - `npm run lint`, `npm run typecheck`
-- `npm run test:smoke` (`@smoke`), `npm run test:regression` (`@regression`, bez `@quarantine`),
+- `npm run test:smoke` (`@smoke`), `npm run test:pr` (`@smoke` bez `@e2e`, v PR checks), `npm run test:regression` (`@regression`, bez `@quarantine`),
   `npm run test:quarantine` (`@quarantine`)
 - `npm run report` (`allure generate allure-results -o allure-report`), `npm run report:open`
 

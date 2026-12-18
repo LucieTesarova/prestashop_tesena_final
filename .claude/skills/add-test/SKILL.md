@@ -85,7 +85,8 @@ Vzor: [login.page.ts](../../../cypress/pages/login.page.ts), pro XHR [address.pa
 - Tagy doslova v `{ tags: … }`, protože `@cypress/grep` (`grepFilterSpecs`) je čte ze zdrojového kódu:
   - běžný test: `{ tags: '@regression' }`
   - smoke: `{ tags: ['@smoke', '@regression'] }` (smoke jen po dohodě, sada má být do 15 min)
-  - dlouhý průchod: `{ tags: ['@regression', '@e2e'] }`
+  - dlouhý průchod: `{ tags: ['@regression', '@e2e'] }`; `@e2e` se v PR checks nespouští (`npm run test:pr`),
+    i když je zároveň `@smoke`
   - `@quarantine` nikdy u nového testu. Karanténa jen podle kritéria (flaky ≥2× za 10 běhů) a po rozhodnutí uživatelky;
     vzor `QUARANTINED_SCENARIOS` v [checkout.cy.ts](../../../cypress/e2e/ui/checkout.cy.ts), k tomu issue se štítkem `flaky`
     a záznam v README.

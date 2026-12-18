@@ -369,14 +369,14 @@ Testy jsou součástí CI/CD procesu a běží oproti aplikaci nasazené na test
 
 | Testovací sada | Kdy běží | Pipeline | Blokuje? | Artefakty | Poznámka |
 |---|---|---|---|---|---|
-| PR checks | lokálně před commitem; v CI při každém PR do testovacího repozitáře | CI testovacího repozitáře | ano, merge | log | statické kontroly kódu testů (ESLint, kontrola typů) a smoke sada (`@smoke`) |
+| PR checks | lokálně před commitem; v CI při každém PR do testovacího repozitáře | CI testovacího repozitáře | ano, merge | log | statické kontroly kódu testů (ESLint, kontrola typů) a smoke sada bez dlouhých průchodů (`@smoke` bez `@e2e`) |
 | Smoke | spouští ručně QA pomocí `workflow_dispatch` (později přidáno vývojáři jako součást deployment pipeline po každém nasazení) | samostatná testovací pipeline (později deployment pipeline) | ano, nasazená verze nepostupuje k manuálnímu testování (zatím hlídá manuálně QA, pro deployment pipeline automaticky) | report, při selhání screenshot, video | tag `@smoke`, max. 15 min |
 | Noční regrese | každou noc 2:20 UTC (`'20 2 * * *'`) | samostatná testovací pipeline | ne, kontrola | report, při selhání screenshot, video | tag `@regression` (včetně `@smoke` a `@e2e`), výsledky do 7:00 CET/CEST |
 | Karanténa | součást noční regrese | samostatná testovací pipeline | ne, kontrola | report | tag `@quarantine`, nestabilní testy mimo ostatní sady |
 | Release ověření | ručně (`workflow_dispatch`) | samostatná testovací pipeline | ano, vydání verze | report, při selhání screenshot, video | tag `@regression` (včetně `@smoke` a `@e2e`), doplněno manuálním a explorativním testováním |
 
 #### Co sady obsahují a kdo sleduje výsledek
-- **PR checks:** ESLint a kontrola typů (`tsc --noEmit`) a smoke sada (`@smoke`) proti testovací instanci. Výsledek sleduje QA autor testu.
+- **PR checks:** ESLint a kontrola typů (`tsc --noEmit`) a smoke sada bez `@e2e` (`npm run test:pr`) proti testovací instanci. Průchod pokladnou (`@e2e`) se v PR nespouští: každý běh zakládá na sdílené instanci hosta, kterého nejde uklidit. Pokladnu ověřuje smoke po nasazení a noční regrese. Výsledek sleduje QA autor testu.
 - **Smoke:** průchod pokladnou až ke kroku platby (UI), cena produktu se slevou −20 % a přepočet při přepnutí měny (1 produkt, UI + API čtení), přihlášení registrovaného zákazníka (UI). Výsledek sleduje QA, selhání ohlásí notifikace s odkazem na běh.
 - **Noční regrese:** všech 5 rizikových oblastí: nákupní proces s různými produkty a způsoby dopravy do kroku platby, cena a měna pro více produktů a měn (UI + API čtení), registrace nového zákazníka a negativní scénáře přihlášení, vyhledání produktu podle názvu, výběr varianty (velikost, barva). Výsledek sleduje QA ráno z reportu.
 - **Karanténa:** testy označené jako nestabilní podle pravidel v Části 3. Sleduje QA Automation Lead.
@@ -390,13 +390,13 @@ Repozitář obsahuje soubor `eslint.config.mjs` s pravidly pro TypeScript a Cypr
 - zákaz zaměřených testů, `.only` (`mocha/no-exclusive-tests`)
 - zákaz přeskočených testů, `.skip`, `xit`, `this.skip()` (`mocha/no-pending-tests`); nestabilní test se místo toho označí `@quarantine`
 
-Po úspěšných statických kontrolách se při každém pull requestu spustí smoke sada. Důvod: změna page objectu, fixture nebo selektoru projde lintem i kontrolou typů, ale může rozbít test; bez spuštění by se to zjistilo až po nasazení nebo v noční regresi.
+Po úspěšných statických kontrolách se při každém pull requestu spustí smoke sada bez `@e2e`. Důvod: změna page objectu, fixture nebo selektoru projde lintem i kontrolou typů, ale může rozbít test; bez spuštění by se to zjistilo až po nasazení nebo v noční regresi. Výjimkou je průchod pokladnou (`@e2e`): zakládá hosta, kterého nejde uklidit, proto se v PR nespouští a změna pokladny se ověří v noční regresi (nebo ručním spuštěním specu `checkout.cy.ts`).
 
 ### Část 2: Umístění testů a pipeline
 - **Všechny E2E i API testy jsou v samostatném testovacím repozitáři.** Do repozitáře aplikace nemáme přístup a testy mají vlastní životní cyklus (verze testů, code review, spouštění proti libovolnému prostředí).
 - **Smoke sada** má běžet v deployment pipeline aplikace jako poslední krok po nasazení. Důvod: zpětná vazba hned po nasazení a možnost zastavit postup nasazené verze. Kód zůstává v testovacím repozitáři; deployment pipeline ho vyvolá a předá mu prostředí a verzi aplikace. Do zavedení tohoto kroku vývojovým týmem ji QA spouští ručně (`workflow_dispatch`).
 - **Noční regrese a release ověření** běží v samostatné testovací pipeline. Důvod: trvají déle, nepatří do nasazení a spouštějí se pravidelně v noci.
-- **PR checks** (statické kontroly a smoke sada) běží v CI testovacího repozitáře při každém pull requestu.
+- **PR checks** (statické kontroly a smoke sada bez `@e2e`) běží v CI testovacího repozitáře při každém pull requestu.
 
 Prostředí je jedno, jeho adresy jsou v `cypress.config.ts` a v případě potřeby je lze v pipelině přepsat proměnnou prostředí s prefixem `CYPRESS_`. Citlivé hodnoty jsou v GitHub Secrets:
 

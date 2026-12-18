@@ -51,6 +51,7 @@ variable names, without values. In CI the same values come from GitHub Secrets
 | `npm run lint` | ESLint (TypeScript, Cypress and Mocha rules) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run test:smoke` | tests tagged `@smoke`, without `@quarantine` |
+| `npm run test:pr` | tests tagged `@smoke`, without `@e2e` and `@quarantine` (PR checks; the checkout creates a guest that cannot be cleaned up) |
 | `npm run test:regression` | tests tagged `@regression`, without `@quarantine` |
 | `npm run test:quarantine` | tests tagged `@quarantine` (unstable tests, run separately) |
 | `npm run report` | generates Allure Report 3 from `allure-results/` into `allure-report/` |
@@ -91,7 +92,7 @@ its coverage. The tag is removed after the cause is fixed and the test passed 10
 ## CI/CD (GitHub Actions)
 | Workflow | Trigger | What it runs |
 |---|---|---|
-| `pr-checks.yml` | every pull request into `master` | job `static-checks` (lint, type check), then job `smoke` (`@smoke`) |
+| `pr-checks.yml` | every pull request into `master` | job `static-checks` (lint, type check), then job `smoke` (`npm run test:pr`: `@smoke` without the checkout `@e2e`) |
 | `smoke.yml` | manually (`workflow_dispatch`) | `@smoke`, Allure report, Teams notification on failure |
 | `nightly.yml` | every night at 2:20 UTC (`'20 2 * * *'`); also manually | job `regression`: `@regression` without `@quarantine`, Allure report with history, Teams notification on failure; then job `quarantine`: `@quarantine`, never blocks |
 | `release.yml` | manually (`workflow_dispatch`) before a release | `@regression` without `@quarantine`, Allure report, Teams notification on failure |
