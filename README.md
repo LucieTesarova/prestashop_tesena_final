@@ -333,9 +333,9 @@ Methods of the strategy's list (framework structure, part 2) that are not implem
 | ShoppingCartModalComponent | `getTitle()`, `getProductTitle()`, `getSize()`, `getColor()` (texts in the app language), `getDimension()`, `getShippingPrice()` (a text until the address is known), `getTotalPrice()`, `clickProceedToCheckout()`, `clickContinueShopping()` | available as `ProductDetailPage.cartModal`; extra `waitForComponent()` |
 | CustomerFormComponent | `selectSocialTitle()`, `typeBirthdate()`, `setPartnersOffer()`, `setNewsletter()`, `getSocialTitle()`, `getBirthdate()` | extra `clickSave()` |
 
-- `loggedInCustomerFixture` exists, but no test uses it yet: the login tests verify the sign-in (or the signed-out
-  state) themselves, and the cart and checkout tests change the cart (checkout also the addresses), which must
-  never happen to the dedicated account.
+- There is no fixture for a signed-in dedicated customer (`loggedInCustomerFixture` was removed as unused): the login
+  tests read the dedicated account via `cy.env([...], { log: false })` and verify the sign-in themselves; the cart and
+  checkout tests change the cart (checkout also the addresses), which must never happen to the dedicated account.
 - `productInCartFixture` is not used by the variant test: adding the selected variant to the cart is the verified
   behaviour.
 

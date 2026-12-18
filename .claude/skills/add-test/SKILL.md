@@ -65,7 +65,7 @@ Vzor: [login.page.ts](../../../cypress/pages/login.page.ts), pro XHR [address.pa
   soubor `xxx.fixture.ts`, funkce `xxxFixture`. Vzory: [checkout-ready.fixture.ts](../../../cypress/fixtures/checkout-ready.fixture.ts),
   [new-customer.fixture.ts](../../../cypress/fixtures/new-customer.fixture.ts) (data pro test vrací přes `cy.wrap(data, { log: false })`).
 - Fixture bez ručně psaného návratového typu a bez assertů. Používej existující: `configuredEnvironmentFixture`
-  (jazyk, měna), `loggedInCustomerFixture`, `newCustomerFixture`, `productInCartFixture`, `checkoutReadyFixture`.
+  (jazyk, měna), `newCustomerFixture`, `productInCartFixture`, `checkoutReadyFixture`.
 - `cypress/steps/` zaváděj až při opakování stejných kroků ve ≥3 testech.
 - Pomocná funkce použitá ve 2 a více specech patří do `cypress/utils/`, ne jako kopie v každém specu.
 
