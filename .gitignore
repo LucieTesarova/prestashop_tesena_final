@@ -17,6 +17,7 @@ run-summary.json
 flaky-stats.json
 cypress/screenshots/
 cypress/videos/
+ci-artifacts/
 
 # Runtime data
 pids

@@ -161,11 +161,23 @@ Triage (strategy, framework structure, part 4, and CI/CD design, part 3):
 - A flaky test gets the label `flaky` (date and time found, cause, who handled it); the QA Automation Lead
   analyses it within 2 working days.
 
+Triage with the `ci-triage` agent (Claude Code subagent, `.claude/agents/ci-triage.md`):
+1. Download the artefacts of the run (`*-report` and, on failure, `*-screenshots-videos`) and extract both into
+   `ci-artifacts/<run name>/` (e.g. `ci-artifacts/nightly-2026-12-18/`); the folder is in `.gitignore`.
+2. Ask Claude Code to use the `ci-triage` agent on that folder and give it the link to the run, the suite and
+   the application version (if known).
+3. The agent only reads the artefacts and the code (no tests run, no `.env`, no changes). For every failure and new
+   flaky test it proposes the cause label with evidence and a confidence level, the next step and a draft
+   GitHub Issue (in English, without secret values).
+4. QA checks the proposal, looks for an existing issue with the same cause (comment instead of a new issue) and
+   creates the issue. The agent never creates issues; the decision about the cause stays with QA.
+
 ### Opening a report from a run
 1. Open the run in the Actions tab and download the artefact `*-report` (e.g. `nightly-report`) at the bottom of
    the run summary. It is a zip file.
-2. Extract it outside the repository (e.g. into `Downloads\nightly-report`); in the repository it would overwrite
-   your local `allure-report/` and `run-summary.json`. The folder contains `allure-report/` and `run-summary.json`.
+2. Extract it into `ci-artifacts/<run name>/` (in `.gitignore`) or outside the repository (e.g. into
+   `Downloads\nightly-report`), never into the root of the repository: it would overwrite your local
+   `allure-report/` and `run-summary.json`. The folder contains `allure-report/` and `run-summary.json`.
 3. In a terminal in the root of the repository (Allure is installed there by `npm ci`), run the command with the
    path to the `allure-report` folder, not to the extracted folder:
    ```powershell
@@ -227,10 +239,11 @@ cypress.config.ts   Cypress settings, expose values, hooks (before:run, after:sp
 allurerc.mjs        Allure Report 3 settings
 eslint.config.mjs   lint rules
 CLAUDE.md           instructions for the AI coding assistant
-.claude/            AI coding assistant settings (settings.json; settings.local.json is not committed)
+.claude/            AI coding assistant settings (settings.json, skills/add-test, agents/ci-triage.md;
+                    settings.local.json is not committed)
 ```
 Generated and not committed: `node_modules/`, `allure-results/`, `allure-report/`, `.allure/`,
-`run-summary.json`, `flaky-stats.json`, `cypress/screenshots/`, `cypress/videos/`, `.env`.
+`run-summary.json`, `flaky-stats.json`, `cypress/screenshots/`, `cypress/videos/`, `ci-artifacts/`, `.env`.
 
 ## Team rules (summary)
 Full rules are in the strategy document (framework structure, parts 4 and 5).
