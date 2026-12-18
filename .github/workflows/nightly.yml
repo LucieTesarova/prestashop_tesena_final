@@ -3,7 +3,9 @@
 # workflow or to repeat a run after an outage (deviation from the strategy, see README).
 # Allure history (.allure/history.jsonl) is restored and saved via actions/cache only in this workflow.
 # Job `quarantine` runs the @quarantine tests after the regression; it never blocks (continue-on-error).
-# Artefacts: Allure report and run-summary.json always, screenshots and videos only on failure (30 days).
+# Step `Compute flaky rate` counts the flaky rate of the last 20 nightly runs and the quarantine candidates
+# (cypress/utils/flaky-stats.ts) from run-summary.json of this run and of earlier runs (their nightly-report artefact).
+# Artefacts: Allure report, run-summary.json and flaky-stats.json always, screenshots and videos only on failure (30 days).
 # On failure of the regression a message goes to Teams; the step is skipped when TEAMS_WEBHOOK_URL is not set.
 name: Nightly regression
 run-name: Nightly regression | prestashop.tesena.com | ${{ inputs.app_version || 'unknown' }}
@@ -20,6 +22,8 @@ on:
 
 permissions:
   contents: read
+  # Downloads run-summary.json of earlier nightly runs (artefacts) for the flaky rate.
+  actions: read
 
 # Two runs never hit the shared test instance at the same time; a new run waits for the previous one.
 concurrency:
@@ -73,6 +77,31 @@ jobs:
           path: .allure/history.jsonl
           key: allure-history-${{ github.run_id }}-${{ github.run_attempt }}
 
+      # Flaky rate (limit: under 2 % of test executions in the last 20 runs) and quarantine candidates (flaky at
+      # least 2x in the last 10 runs), written to the job summary and flaky-stats.json; over a limit only a warning.
+      # Earlier summaries come from the nightly-report artefacts of the last 19 completed nightly runs on master
+      # (kept 30 days, enough for 20 nights); a run without the artefact (expired, cancelled) is skipped.
+      - name: Compute flaky rate
+        if: always() && hashFiles('run-summary.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HISTORY_DIR: ${{ runner.temp }}/flaky-history
+        run: |
+          mkdir -p "$HISTORY_DIR"
+          index=0
+          for run_id in $(gh run list --workflow nightly.yml --branch master --status completed --limit 19 --json databaseId --jq '.[].databaseId'); do
+            index=$((index + 1))
+            target="$HISTORY_DIR/run-$run_id"
+            if gh run download "$run_id" --name nightly-report --dir "$target" && [ -f "$target/run-summary.json" ]; then
+              mv "$target/run-summary.json" "$HISTORY_DIR/$(printf '%02d' "$index").json"
+            else
+              echo "Nightly run $run_id has no run-summary.json (artefact expired or missing), skipped"
+            fi
+            rm -rf "$target"
+          done
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON cypress/utils/flaky-stats.ts run-summary.json "$HISTORY_DIR"
+
       - name: Upload report and run summary
         if: always()
         uses: actions/upload-artifact@v7
@@ -81,6 +110,7 @@ jobs:
           path: |
             allure-report/
             run-summary.json
+            flaky-stats.json
           if-no-files-found: warn
           retention-days: 30
 

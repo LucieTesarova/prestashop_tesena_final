@@ -40,7 +40,7 @@ allurerc.mjs          output './allure-report', historyPath './.allure/history.j
 package.json, package-lock.json, tsconfig.json, eslint.config.mjs, .env.example, .gitignore, README.md
 ```
 Generované a necommitované: `node_modules/`, `allure-results/`, `allure-report/`, `.allure/`,
-`run-summary.json`, `cypress/screenshots/`, `cypress/videos/`, `.env`.
+`run-summary.json`, `flaky-stats.json`, `cypress/screenshots/`, `cypress/videos/`, `.env`.
 
 ## Pravidla testů (podrobně v dokumentu)
 - Test ověřuje jedno chování. Dlouhý průchod je povolen jen jako `@e2e` (+ `@regression`).
@@ -96,6 +96,9 @@ Nestabilní test se označí `@quarantine`, neodstraňuje se ani nepřeskakuje.
 - Allure integrace ukládá výsledky do `allure-results/`; report se generuje krokem `allure generate` (`if: always()`).
 - Hook `after:spec` v `cypress.config.ts`: označí testy, které prošly s více než jedním pokusem, jako flaky,
   vypíše je do job summary, zapíše `run-summary.json` a maže videa specu bez selhání.
+- Krok `Compute flaky rate` v `nightly.yml` (`cypress/utils/flaky-stats.ts`) počítá z `run-summary.json` posledních
+  20 nočních běhů podíl flaky (limit pod 2 %) a kandidáty do karantény (flaky ≥2× za 10 běhů); job summary
+  a `flaky-stats.json`, při překročení jen varování.
 - Artefakty: `allure-report` a `run-summary.json` vždy, screenshoty a videa jen při selhání, `retention-days: 30`.
 - Historie Allure (`.allure/history.jsonl`) se přes `actions/cache` obnovuje a ukládá jen v `nightly.yml`.
 - Oznámení do Teams při selhání posílá krok ve workflow smoke, nočního běhu a release ověření přes
