@@ -250,7 +250,7 @@ README
 user-data.json, product-data.json, product-detail-data.json, currency-data.json, discount-data.json, checkout-data.json
 
 #### Fixtures: 
-loggedInCustomerFixture, newCustomerFixture, productInCartFixture, checkoutReadyFixture, configuredEnvironmentFixture (currency, language)
+newCustomerFixture, productInCartFixture, checkoutReadyFixture, configuredEnvironmentFixture (currency, language)
 
 - `checkoutReadyFixture`: nepřihlášený zákazník (host) s produktem v košíku; osobní údaje a adresu vyplňuje test.
 
@@ -258,13 +258,13 @@ loggedInCustomerFixture, newCustomerFixture, productInCartFixture, checkoutReady
 |---|---|---|---|
 | 1. Nákupní proces | ShoppingCartPage, PersonalInformationPage, AddressPage, ShippingMethodPage, PaymentPage | checkout-data.json | checkoutReadyFixture |
 | 2. Cena, slevy a měna | ProductDetailPage, ShoppingCartPage, HeaderComponent | currency-data.json, discount-data.json | configuredEnvironmentFixture |
-| 3. Přihlášení a registrace | LoginPage, RegistrationPage, IdentityPage, HeaderComponent, CustomerFormComponent | user-data.json | newCustomerFixture, loggedInCustomerFixture, configuredEnvironmentFixture |
+| 3. Přihlášení a registrace | LoginPage, RegistrationPage, IdentityPage, HeaderComponent, CustomerFormComponent | user-data.json | newCustomerFixture, configuredEnvironmentFixture |
 | 4. Vyhledávání a katalog | HomePage, SearchResultsPage, HeaderComponent | product-data.json | – |
 | 5. Detail produktu a varianty | ProductDetailPage, ShoppingCartPage | product-detail-data.json | productInCartFixture |
 
 ### Část 3: Data, konfigurace a credentials
 Vstupy výpočtu ceny dostupné přes API (read) čteme z API: základní cenu, příplatek kombinace, kurz a přesnost měny, sklad. Sleva a sazba daně přes API dostupné nejsou (klíč nemá přístup ke zdrojům `specific_prices`, `taxes`, `tax_rule_groups`), proto jsou ručně ověřené v `discount-data.json`. Očekávanou výslednou cenu počítá test nezávisle (`calculateExpectedPrice()` v `utils/`): (základní cena + příplatek kombinace) × (1 + daň) × (1 − sleva) × kurz × množství, zaokrouhleno až na konci na přesnost měny. E-shop zaokrouhluje součet řádku košíku, ne cenu za kus (CZK 23,1352 × 2 = 46,27, ne 23,14 × 2 = 46,28).
-Před spuštěním testů se bude využívat Fixtures a připravená data, kde to bude vhodné. Testy, které účet nemění, používají vyhrazený účet (`loggedInCustomerFixture`), jeho e-mail a heslo jsou v secrets.  Vyhrazený účet žádný test nemění, ani košík a adresy. Testy, které data mění nebo ověřují registraci, si zaregistrují nový účet s unikátním e-mailem (`newCustomerFixture`); průchod pokladnou probíhá jako host s unikátním e-mailem (`checkoutReadyFixture`).
+Před spuštěním testů se bude využívat Fixtures a připravená data, kde to bude vhodné. Testy přihlášení, které účet nemění, používají vyhrazený účet; jeho e-mail a heslo jsou v secrets a test je čte přes `cy.env([...], { log: false })`. Přihlášení je u nich ověřované chování, proto se neschovává do fixture. Vyhrazený účet žádný test nemění, ani košík a adresy. Testy, které data mění nebo ověřují registraci, si zaregistrují nový účet s unikátním e-mailem (`newCustomerFixture`); průchod pokladnou probíhá jako host s unikátním e-mailem (`checkoutReadyFixture`).
 Úklid není možný (API klíč je pouze pro čtení, bez přístupu do administrace), proto testy nespoléhají na úklid. Testy, které data mění, vytvářejí vlastní data s unikátními hodnotami. Testy, které data nemění, používají vyhrazený účet, takže na sdílené instanci nevznikají zbytečné účty.
 
 K dispozici pouze 1 prostředí - testovací instance https://prestashop.tesena.com/
@@ -310,7 +310,7 @@ Povinný obsah souboru .gitignore:
 ##### Pojmenování metod
 - Používáme camel case formát, první písmeno je malé (např. addProductToCart())
 ##### Pojmenování fixtures
-- Používáme camel case formát, první písmeno je malé (např. loggedInCustomerFixture)
+- Používáme camel case formát, první písmeno je malé (např. newCustomerFixture)
 ##### Typy v TypeScriptu
 - Metody page objektů a komponent ani funkce fixtures nemají ručně psaný návratový typ (`typeEmail(email: string) {`, ne `typeEmail(email: string): this {`). TypeScript ho odvodí sám (`this`, nový page objekt, `Cypress.Chainable<...>`).
 - Typy parametrů jsou povinné (`strict` v `tsconfig.json`), např. `email: string`, `customer: Customer`.
