@@ -364,6 +364,25 @@ Methods of the strategy's list (framework structure, part 2) that are not implem
 - negative login cases with empty fields, a malformed e-mail or a too short password are deliberately not
   automated: the browser's HTML5 validation stops the form, nothing is sent to the shop.
 
+## AI-assisted review
+The framework was implemented with Claude Code. Before each phase the AI tool read the strategy
+(`docs/test-automation-strategy.md`) and `CLAUDE.md`, checked them against the real application, the API and the
+tools, and reported contradictions and gaps. The author verified every finding and then changed the strategy, the
+rules or the generated code. Commits are made by the author, not by the tool.
+
+| Finding | What was changed | Commit |
+|---|---|---|
+| Cypress 16 has no synchronous `Cypress.env()`; public values belong to `expose` | strategy and `CLAUDE.md`: `expose.apiUrl`, `expose.language`, `--expose grepTags`; secrets read via `cy.env([...], { log: false })` | `88b8ef2` |
+| `retries: { runMode: 1 }` would retry tests also locally, the strategy wants 0 locally | `runMode: 1` in CI / 0 locally | `88b8ef2` |
+| The page object pattern was not specific enough (`cy.get` in the constructor would point to elements of a page not yet opened) | rule: selectors as `private readonly` strings in the constructor, no stored `cy.get`, no `customElement` wrapper, no hand-written return types | `aef3fcf` |
+| Branch protection cannot be enforced in a private repository on the free GitHub plan | the merge rule is followed manually until a paid plan | `01b6665` |
+| The API key has no access to `specific_prices`, `taxes`, `tax_rule_groups`; the shop rounds the cart line total, not the unit price | discount and tax are manually verified in `discount-data.json`; formula and rounding described in the strategy | `ae3a0de` |
+| `loggedInCustomerFixture` was unused and would hide the verified behaviour (sign-in) | fixture removed from the strategy and the code | `b698574` |
+| The checkout test in PR checks creates a guest that cannot be cleaned up | PR checks run `@smoke` without `@e2e` (`npm run test:pr`) | `4d6d342` |
+| The flaky-rate metric (under 2 % of 20 runs) and the quarantine criterion had no implementation | step `Compute flaky rate` in `nightly.yml` and `cypress/utils/flaky-stats.ts` | `f112bda` |
+
+Deviations of the implementation from the strategy are listed in [Deviations from the strategy](#deviations-from-the-strategy).
+
 ## Risk area coverage
 | # | Risk area | Automated scenario | Suite | Not automated yet |
 |---|---|---|---|---|
